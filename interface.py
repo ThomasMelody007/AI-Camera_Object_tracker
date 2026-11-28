@@ -2,6 +2,7 @@
 from __future__ import annotations
 import time
 import cv2
+import numpy as np
 from PySide6.QtCore import QThread, Signal, Qt, QTimer
 from PySide6.QtGui import QImage, QPixmap
 from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QLabel, QPushButton,
@@ -60,6 +61,9 @@ class CameraWorker(QThread):
             previous = time.perf_counter()
             detections = []
             started = time.monotonic()
+            heat = np.zeros((90,160), dtype=np.float32)
+            peak = 0
+            moving = 0
             self.status.emit('Tracking active')
             while self.running:
                 if self.paused:
@@ -77,10 +81,28 @@ class CameraWorker(QThread):
                 if i % self.config.process_every == 0:
                     detections = detector.track(frame, self.config.confidence, self.config.imgsz)
                     expired = motion.update(detections)
+                    moving = sum(o['direction'] != 'Stationary' for o in detections)
+                    peak = max(peak,len(detections))
+                    fh,fw = frame.shape[:2]
+                    if self.config.heatmap:
+                        for o in detections:
+                            if o['direction'] == 'Stationary': continue
+                            x1,y1,x2,y2 = o['bbox']
+                            x = min(159,max(0,int((x1+x2)*80/fw)))
+                            y = min(89,max(0,int((y1+y2)*45/fh)))
+                            heat[y,x] += 1
                     self.events.update(detections, expired, self.config.log_events)
                 category = self.config.category
                 visible = [o for o in detections if category == 'All' or (category == 'People' and o['class'] == 'person') or (category == 'Vehicles' and o['class'] in VEHICLES) or (category == 'Animals' and o['class'] in {'bird','cat','dog','horse','sheep','cow','elephant','bear','zebra','giraffe'})]
-                drawn = annotate(frame.copy(), visible, self.config.trails, self.config.focus_id, self.config.box_width, self.config.labels)
+                base = frame.copy()
+                if self.config.heatmap and heat.max() > 0:
+                    density = cv2.GaussianBlur(heat,(9,9),0)
+                    density = cv2.resize(density,(frame.shape[1],frame.shape[0]))
+                    intensity = density / max(float(density.max()),1e-6)
+                    colors = cv2.applyColorMap((intensity*255).astype(np.uint8),cv2.COLORMAP_JET)
+                    alpha = (intensity*0.65)[...,None]
+                    base = (base*(1-alpha)+colors*alpha).astype(np.uint8)
+                drawn = annotate(base, visible, self.config.trails, self.config.focus_id, self.config.box_width, self.config.labels, self.config.palette)
                 now = time.perf_counter()
                 fps = 1/max(now-previous, 1e-6)
                 previous = now
@@ -104,7 +126,7 @@ class CameraWorker(QThread):
                 rgb = cv2.cvtColor(drawn, cv2.COLOR_BGR2RGB)
                 qimg = QImage(rgb.data,w,h,3*w,QImage.Format.Format_RGB888).copy()
                 self.frame_ready.emit(qimg, {
-                    'fps': fps, 'objects':len(visible), 'rows': [dict(o) for o in visible], 'elapsed': time.monotonic()-started,
+                    'fps': fps, 'objects':len(visible), 'rows': [dict(o) for o in visible], 'elapsed': time.monotonic()-started, 'moving': moving, 'peak': peak, 'stationary': len(detections)-moving,
                     'people':sum(o['class']=='person' for o in detections),
                     'vehicles':sum(o['class'] in VEHICLES for o in detections),
                     'unique':self.events.total, 'events':len(self.events.events),
@@ -159,6 +181,8 @@ class MainWindow(QMainWindow):
         left.addWidget(self.table)
         self.session = QLabel('Session: 00:00')
         left.addWidget(self.session)
+        self.analytics = QLabel('Moving: 0 | Stationary: 0 | Peak objects: 0')
+        left.addWidget(self.analytics)
         self.message = QLabel('Ready — recordings and event logging are disabled by default.')
         self.message.setWordWrap(True)
         left.addWidget(self.message)
@@ -210,6 +234,12 @@ class MainWindow(QMainWindow):
         form.addWidget(QLabel('Preset'),9,0);form.addWidget(self.preset,9,1)
         for widget,signal in [(self.category,self.category.currentTextChanged),(self.labels,self.labels.toggled),(self.thickness,self.thickness.valueChanged),(self.confidence,self.confidence.valueChanged),(self.imgsz,self.imgsz.currentTextChanged),(self.interval,self.interval.valueChanged),(self.trails,self.trails.toggled)]:
             signal.connect(self.live_settings)
+        self.heatmap=QCheckBox('Show movement heatmap');self.heatmap.setChecked(self.config.heatmap)
+        self.heatmap.toggled.connect(self.live_settings)
+        self.palette=QComboBox();self.palette.addItems(['Default','Cyan','Green','Magenta']);self.palette.setCurrentText(self.config.palette)
+        self.palette.currentTextChanged.connect(self.live_settings)
+        form.addWidget(self.heatmap,10,0,1,2)
+        form.addWidget(QLabel('Box colour'),11,0);form.addWidget(self.palette,11,1)
         right.addWidget(detection)
         clear=QPushButton('Clear focus');clear.clicked.connect(self.clear_focus);right.addWidget(clear)
         full=QPushButton('Toggle fullscreen');full.clicked.connect(self.toggle_fullscreen);right.addWidget(full)
@@ -223,6 +253,8 @@ class MainWindow(QMainWindow):
         right.addStretch()
 
     def live_settings(self,*args):
+        self.config.heatmap=self.heatmap.isChecked()
+        self.config.palette=self.palette.currentText()
         self.config.category=self.category.currentText()
         self.config.labels=self.labels.isChecked()
         self.config.box_width=self.thickness.value()
@@ -298,6 +330,7 @@ class MainWindow(QMainWindow):
     def render(self,image,counts):
         self.image=image
         self.rescale()
+        self.analytics.setText(f"Moving: {counts.pop('moving',0)} | Stationary: {counts.pop('stationary',0)} | Peak objects: {counts.pop('peak',0)}")
         rows=counts.pop('rows',[])
         elapsed=int(counts.pop('elapsed',0))
         self.session.setText(f'Session: {elapsed//60:02d}:{elapsed%60:02d}')

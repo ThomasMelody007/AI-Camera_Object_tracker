@@ -19,6 +19,8 @@ class Settings:
     device: str = 'cpu'
     process_every: int = 1
     flip: str = 'Off'
+    heatmap: bool = False
+    palette: str = 'Default'
     category: str = 'All'
     labels: bool = True
     box_width: int = 2

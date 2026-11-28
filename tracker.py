@@ -5,10 +5,11 @@ import cv2
 VEHICLES = {'car', 'truck', 'bus', 'motorcycle', 'bicycle'}
 
 
-def annotate(frame, objects, show_trails=True, focus_id=None, thickness=2, show_labels=True):
+def annotate(frame, objects, show_trails=True, focus_id=None, thickness=2, show_labels=True, palette='Default'):
     for obj in objects:
         x1, y1, x2, y2 = obj['bbox']
         color = (64, 210, 150) if obj['class'] == 'person' else (255, 173, 68)
+        color = {'Cyan':(255,220,0),'Green':(70,230,70),'Magenta':(220,70,230)}.get(palette,color)
         focused = obj['id'] == focus_id
         if focused: color = (0, 220, 255)
         cv2.rectangle(frame, (x1,y1), (x2,y2), color, thickness + (2 if focused else 0))

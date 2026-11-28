@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.3.0] - 2026-11-28
+### Added
+- Optional cumulative movement heatmap and moving/stationary/peak counts.
+- Live bounding box colour presets.
+### Notes
+- Heatmap uses processed-frame samples, not calibrated physical movement. Resets each session.
+- Crossing lines and regions remain future work. Windows integration testing pending.
+
 ## [0.2.0] - 2026-11-28
 ### Added
 - Live object table, selected-ID highlighting, category display filters and session timer.
