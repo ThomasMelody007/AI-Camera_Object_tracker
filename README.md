@@ -1,1 +1,75 @@
-# AI-Camera_Object_tracker
+# AI Camera Object Tracker
+
+A Windows-first, Python desktop application for **real-time AI object detection and multi-object tracking** using Ultralytics YOLO, ByteTrack, OpenCV, and PySide6. The application displays object classes, confidences, persistent (best-effort) tracking IDs, trails, directions, and visible durations.
+
+> **Current status:** v0.1.0 initial implementation. The source code has been syntax-checked and pure-Python modules tested, but Windows webcam, GUI, and real-model end-to-end testing must be completed on a user's device. Do not treat it as production-validated software yet.
+
+## Features in v0.1.0
+
+- Windows webcam index (`0`, `1`, etc.) and HTTP(S)/RTSP/RTMP stream source; camera index scanning
+- YOLO26 nano default (model weights downloaded on first use), CPU by default, optional CUDA device `0`
+- ByteTrack identities, class/ID/confidence/bounding box annotations
+- Movement trails, approximate 2D image-space directions, track duration
+- Live FPS, number of current objects/people/vehicles and unique tracks
+- Start, stop, pause, tunable confidence/image size/frame processing interval
+- Optional entry/exit timeout CSV log, screenshots, opt-in MP4 recording
+- Threaded inference to avoid blocking GUI during normal tracking
+
+**Limitations:** Tracker IDs are not guaranteed across long occlusions or source restarts. Entries are first track sightings, exits are inactivity timeouts rather than geometrically verified passage through a boundary. Direction is in image coordinates; physical speed in km/h or mph requires camera calibration and is **not implemented**. Skipped inference frames reuse the last detections, so the overlay can lag movement. Recorded video is created using the actual camera-frame dimensions, but MP4 codec availability and recording stability must still be validated on Windows. No remote camera account authentication or source URL obfuscation is included; avoid putting passwords in URL fields when screen sharing.
+
+## Install on Windows
+
+1. Install **Python 3.12 (64-bit)** from [python.org](https://www.python.org/downloads/) and optionally [Git](https://git-scm.com/downloads/win). Python 3.11 also works with the installer.
+2. Clone the project with `git clone https://github.com/ThomasMelody007/AI-Camera_Object_tracker.git` or use GitHub's **Code > Download ZIP**.
+3. Run **`diagnose.bat`** to inspect your local Python, Git and virtual-environment availability.
+4. Run **`install.bat`**. It creates an isolated `.venv` and installs packages from `requirements.txt`.
+5. Run **`start.bat`**. The first detection startup downloads `yolo26n.pt` if it has not yet been cached. This requires internet access. The AI model does not require an internet connection after its weights have been downloaded, for local camera inputs.
+6. Select camera `0` for the laptop camera, `1` for another USB device, or paste an IP camera stream URL; click **Start Tracking**.
+
+### Phone / IP camera
+
+Use a trusted mobile camera app that exposes an MJPEG HTTP or RTSP URL. Connect phone and laptop to the same private network, paste the **full stream URL** into the camera field, then Start. An ordinary phone camera is not automatically a Windows webcam without an app/driver or stream bridge. Some apps expose only a web dashboard URL, not a raw video stream: use the video stream endpoint. Do not expose camera streams to the public internet.
+
+### Performance
+
+- CPU-first: select `cpu`, image size `320` or `416`, processing interval `2` or `3` for a lower-power laptop.
+- GPU: install a PyTorch CUDA build compatible with your NVIDIA drivers using the [official PyTorch selector](https://pytorch.org/get-started/locally/); set device `0` in the GUI. CUDA is not available on Intel integrated graphics.
+- Actual output FPS depends on hardware and camera speed. Higher resolution and heavier models cost more CPU/GPU/RAM.
+- Use a short local stream and a private LAN for stable network camera performance.
+
+### Troubleshooting
+
+- **App closes immediately:** use `start.bat` from File Explorer to keep errors visible. Run `install.bat` first.
+- **No webcam:** close Zoom/Teams, open Windows Settings > Privacy & security > Camera, enable camera access and desktop-app access, and try camera index `1`.
+- **Model download fails:** verify internet access and security software; retry when connected.
+- **No tracked IDs:** reduce confidence or improve lighting; not every detection is confidently tracked.
+- **Slow performance:** choose `320` inference size, CPU, process every 2–3 frames, and reduce capture resolution.
+- **GPU fails:** select `cpu` and restart; install a suitable CUDA-enabled PyTorch build if you have NVIDIA hardware.
+- **Video doesn't play:** ensure the URL points to an actual supported video stream, not a website or login screen.
+
+## Components
+
+| Module | Responsibility |
+|---|---|
+| `main.py` | Application entry point |
+| `interface.py` | Qt GUI and threaded camera/inference loop |
+| `camera.py` | Camera input and device scanning |
+| `detector.py` | YOLO detection and ByteTrack identities |
+| `movement.py` | Motion trails/directions/durations and expired tracks |
+| `tracker.py` | Annotation drawing and vehicle classes |
+| `event_log.py` | Event log and CSV export |
+| `settings.py` | Local GUI preferences |
+| `diagnose.bat` | Inspect local Python/Git installation |
+| `install.bat` | Windows virtual environment & dependency setup |
+| `start.bat` | Windows launcher |
+
+## Development roadmap
+
+- v0.1: initial detection and tracking architecture, basic desktop GUI and Windows launcher
+- v0.2: Windows hands-on fixes, robust recording and camera discovery without freezing, better track lifecycle
+- v0.3: configurable crossing lines / regions, separate object-entry events, richer statistics and CSV report
+- v0.4: camera calibration for speed estimates, model/device profiles, saved sessions and QA benchmarks
+
+## Privacy and licence
+
+Inference and log storage are local by default; third-party stream providers and initial model downloads may involve internet requests. Recording and event logging are opt-in. Check [Ultralytics licensing](https://www.ultralytics.com/license) before distributing a proprietary/commercial build and review the licences of all third-party dependencies.

@@ -1,1 +1,17 @@
+# Changelog
 
+## [0.1.0] - 2026-11-28
+### Added
+- First implementation of the Windows desktop application using PySide6.
+- YOLO26 nano object detection with ByteTrack tracking identities.
+- Local webcam and IP/phone-stream camera input, adjustable size and frame rate.
+- Live overlays for bounding boxes, object classes, IDs, confidence, movement trails, directions, and time visible.
+- Live dashboard showing FPS, active objects, people, vehicles and unique tracked identities.
+- Camera selection, start/stop, pause, lightweight processing options, and configurable detection confidence.
+- Opt-in in-memory entry/exit event logging, CSV export, screenshots and MP4 recording.
+- Windows install/start/diagnostic scripts and full README documentation.
+
+### Known limitations
+- Windows camera/model end-to-end integration remains to be verified on a real device.
+- Physical speed calibration and verified region-entry/exit logic are future features.
+- IDs may change after occlusions; recorded video resolution depends on negotiated camera output.
