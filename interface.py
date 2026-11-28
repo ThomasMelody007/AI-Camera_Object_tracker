@@ -1,13 +1,15 @@
 """Qt desktop GUI, threaded camera processing, and session controls."""
 from __future__ import annotations
 import time
+from pathlib import Path
+import math
 import cv2
 import numpy as np
 from PySide6.QtCore import QThread, Signal, Qt, QTimer
 from PySide6.QtGui import QImage, QPixmap
 from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QLabel, QPushButton,
     QHBoxLayout, QVBoxLayout, QGridLayout, QComboBox, QSpinBox, QDoubleSpinBox,
-    QCheckBox, QLineEdit, QFileDialog, QMessageBox, QGroupBox, QScrollArea, QTableWidget, QTableWidgetItem, QHeaderView)
+    QCheckBox, QLineEdit, QFileDialog, QMessageBox, QGroupBox, QScrollArea, QTableWidget, QTableWidgetItem, QHeaderView, QProgressBar)
 from camera import open_camera, scan_cameras
 from detector import Detector
 from movement import Movement
@@ -35,16 +37,19 @@ class CameraWorker(QThread):
     error = Signal(str)
     status = Signal(str)
 
-    def __init__(self, config: Settings):
+    def __init__(self, config: Settings, video_path=None, speed='1x', output=None):
         super().__init__()
         self.config = config
+        self.video_path = video_path
+        self.speed = speed
+        self.completed = False
         self.running = True
         self.paused = False
         self.events = EventLog()
         self.last_frame = None
-        self.recording = False
+        self.recording = bool(output)
         self.writer = None
-        self.record_path = None
+        self.record_path = output
 
     def stop(self):
         self.running = False
@@ -55,7 +60,17 @@ class CameraWorker(QThread):
             self.status.emit('Loading model; the first run may download weights...')
             detector = Detector(self.config.model, self.config.device)
             self.status.emit('Opening camera...')
-            capture = open_camera(self.config.source, self.config.width, self.config.height, self.config.camera_fps)
+            if self.video_path:
+                capture = cv2.VideoCapture(self.video_path)
+                if not capture.isOpened(): raise RuntimeError('Cannot open video file.')
+                source_fps = capture.get(cv2.CAP_PROP_FPS)
+                if not math.isfinite(source_fps) or source_fps <= 0: source_fps = 30.0
+                raw_total = capture.get(cv2.CAP_PROP_FRAME_COUNT)
+                total = int(raw_total) if math.isfinite(raw_total) and raw_total > 0 else 0
+            else:
+                capture = open_camera(self.config.source, self.config.width, self.config.height, self.config.camera_fps)
+                source_fps = self.config.camera_fps
+                total = 0
             motion = Movement()
             i = 0
             previous = time.perf_counter()
@@ -70,17 +85,23 @@ class CameraWorker(QThread):
                     self.msleep(70)
                     previous = time.perf_counter()
                     continue
+                tick = time.perf_counter()
                 ok, frame = capture.read()
                 if not ok:
+                    if self.video_path:
+                        if i == 0: raise RuntimeError('No decodable frames in video.')
+                        self.completed = not total or i >= total
+                        break
                     raise RuntimeError('Camera stopped providing frames. Check the source or network connection.')
                 # Transform before inference so boxes, trails and text stay aligned.
                 flip_code = {'Horizontal': 1, 'Vertical': 0, 'Both': -1}.get(self.config.flip)
                 if flip_code is not None:
                     frame = cv2.flip(frame, flip_code)
                 i += 1
-                if i % self.config.process_every == 0:
+                video_time = (i-1)/source_fps if self.video_path else None
+                if i == 1 or i % self.config.process_every == 0:
                     detections = detector.track(frame, self.config.confidence, self.config.imgsz)
-                    expired = motion.update(detections)
+                    expired = motion.update(detections, now=video_time)
                     moving = sum(o['direction'] != 'Stationary' for o in detections)
                     peak = max(peak,len(detections))
                     fh,fw = frame.shape[:2]
@@ -109,7 +130,7 @@ class CameraWorker(QThread):
                 h,w,_ = drawn.shape
                 if self.recording and self.writer is None and self.record_path:
                     codec = cv2.VideoWriter_fourcc(*'mp4v')
-                    self.writer = cv2.VideoWriter(self.record_path, codec, float(max(5, min(self.config.camera_fps, 60))), (w, h))
+                    self.writer = cv2.VideoWriter(self.record_path, codec, float(source_fps), (w, h))
                     if not self.writer.isOpened():
                         self.writer.release()
                         self.writer = None
@@ -126,11 +147,15 @@ class CameraWorker(QThread):
                 rgb = cv2.cvtColor(drawn, cv2.COLOR_BGR2RGB)
                 qimg = QImage(rgb.data,w,h,3*w,QImage.Format.Format_RGB888).copy()
                 self.frame_ready.emit(qimg, {
+                    'position': i/source_fps if self.video_path else 0, 'total_seconds': total/source_fps if total else 0,
                     'fps': fps, 'objects':len(visible), 'rows': [dict(o) for o in visible], 'elapsed': time.monotonic()-started, 'moving': moving, 'peak': peak, 'stationary': len(detections)-moving,
                     'people':sum(o['class']=='person' for o in detections),
                     'vehicles':sum(o['class'] in VEHICLES for o in detections),
                     'unique':self.events.total, 'events':len(self.events.events),
                 })
+                if self.video_path and self.speed != 'Fast':
+                    delay = 1/(source_fps*float(self.speed.rstrip('x'))) - (time.perf_counter()-tick)
+                    if delay > 0: self.msleep(int(delay*1000))
         except Exception as exc:
             self.error.emit(f'{type(exc).__name__}: {exc}')
         finally:
@@ -139,7 +164,7 @@ class CameraWorker(QThread):
             if self.writer is not None:
                 self.writer.release()
                 self.writer = None
-            self.status.emit('Stopped')
+            self.status.emit('Video analysis complete' if self.completed else 'Stopped')
 
 
 class MainWindow(QMainWindow):
@@ -181,6 +206,8 @@ class MainWindow(QMainWindow):
         left.addWidget(self.table)
         self.session = QLabel('Session: 00:00')
         left.addWidget(self.session)
+        self.progress = QProgressBar();self.progress.setRange(0,1000);self.progress.hide();left.addWidget(self.progress)
+        self.position = QLabel('');left.addWidget(self.position)
         self.analytics = QLabel('Moving: 0 | Stationary: 0 | Peak objects: 0')
         left.addWidget(self.analytics)
         self.message = QLabel('Ready — recordings and event logging are disabled by default.')
@@ -209,6 +236,17 @@ class MainWindow(QMainWindow):
         self.flip.setCurrentText(self.config.flip)
         self.flip.setToolTip('Applied when tracking starts; stop and restart to change orientation.')
         grid.addWidget(QLabel('Flip video'),6,0);grid.addWidget(self.flip,6,1)
+        self.mode=QComboBox();self.mode.addItems(['Live camera','Video file'])
+        self.file=QLineEdit();self.file.setReadOnly(True)
+        self.browse=QPushButton('Import video');self.browse.clicked.connect(self.choose_video)
+        self.speed=QComboBox();self.speed.addItems(['0.5x','1x','2x','4x','Fast']);self.speed.setCurrentText('1x')
+        self.export_video=QCheckBox('Export annotated video from start')
+        grid.addWidget(QLabel('Input mode'),7,0);grid.addWidget(self.mode,7,1)
+        grid.addWidget(self.file,8,0,1,2);grid.addWidget(self.browse,9,0,1,2)
+        grid.addWidget(QLabel('Playback speed'),10,0);grid.addWidget(self.speed,10,1)
+        grid.addWidget(self.export_video,11,0,1,2)
+        self.mode.currentTextChanged.connect(self.mode_changed)
+        self.mode_changed()
         right.addWidget(group)
         detection = QGroupBox('DETECTION SETTINGS')
         form = QGridLayout(detection)
@@ -251,6 +289,14 @@ class MainWindow(QMainWindow):
         self.export=QPushButton('Export CSV');self.export.clicked.connect(self.export_csv)
         for item in (self.start,self.pause,self.stop,self.snapshot,self.record,self.export):right.addWidget(item)
         right.addStretch()
+
+    def mode_changed(self,*args):
+        video=self.mode.currentText()=='Video file'
+        for widget in (self.file,self.browse,self.speed,self.export_video):widget.setEnabled(video)
+
+    def choose_video(self):
+        path,_=QFileDialog.getOpenFileName(self,'Import video','','Video (*.mp4 *.avi *.mov *.mkv);;All files (*)')
+        if path:self.file.setText(path);self.mode.setCurrentText('Video file')
 
     def live_settings(self,*args):
         self.config.heatmap=self.heatmap.isChecked()
@@ -303,7 +349,18 @@ class MainWindow(QMainWindow):
     def start_worker(self):
         if self.worker and self.worker.isRunning():return
         self.capture_settings()
-        self.worker=CameraWorker(self.config)
+        video=self.file.text() if self.mode.currentText()=='Video file' else None
+        if self.mode.currentText()=='Video file' and not video:
+            self.message.setText('Import a video first.');return
+        output=None
+        if video and self.export_video.isChecked():
+            output,_=QFileDialog.getSaveFileName(self,'Export annotated video','annotated.mp4','MP4 (*.mp4)')
+            if not output:return
+            if Path(output).resolve()==Path(video).resolve():
+                self.message.setText('Choose a different output file.');return
+        self.progress.setVisible(bool(video));self.progress.setValue(0);self.position.clear()
+        self.worker=CameraWorker(self.config,video,self.speed.currentText(),output)
+        for widget in (self.mode,self.file,self.browse,self.speed,self.export_video):widget.setEnabled(False)
         self.worker.frame_ready.connect(self.render)
         self.worker.status.connect(self.message.setText)
         self.worker.error.connect(self.show_error)
@@ -319,6 +376,7 @@ class MainWindow(QMainWindow):
 
     def finished(self):
         self.flip.setEnabled(True)
+        self.mode.setEnabled(True);self.mode_changed()
         self.start.setEnabled(True);self.stop.setEnabled(False);self.pause.setEnabled(False);self.record.setEnabled(False)
         self.pause.setText('PAUSE');self.record.setText('Start recording')
 
@@ -328,6 +386,11 @@ class MainWindow(QMainWindow):
         self.pause.setText('RESUME' if self.worker.paused else 'PAUSE')
 
     def render(self,image,counts):
+        pos=counts.pop('position',0);total=counts.pop('total_seconds',0)
+        if self.worker and self.worker.video_path:
+            self.progress.setRange(0,1000 if total else 0)
+            if total:self.progress.setValue(min(1000,int(pos/total*1000)))
+            self.position.setText(f'Video: {pos:.1f}s / {total:.1f}s' if total else f'Video: {pos:.1f}s')
         self.image=image
         self.rescale()
         self.analytics.setText(f"Moving: {counts.pop('moving',0)} | Stationary: {counts.pop('stationary',0)} | Peak objects: {counts.pop('peak',0)}")
@@ -371,6 +434,8 @@ class MainWindow(QMainWindow):
             return
         path,_=QFileDialog.getSaveFileName(self,'Save recording','camera_recording.mp4','MP4 video (*.mp4)')
         if not path:return
+        if worker.video_path and Path(path).resolve()==Path(worker.video_path).resolve():
+            self.message.setText('Choose a different output file.');return
         worker.record_path=path;worker.recording=True
         self.record.setText('Stop recording')
         self.message.setText(f'Recording: {path}')

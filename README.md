@@ -2,9 +2,13 @@
 
 A Windows-first, Python desktop application for **real-time AI object detection and multi-object tracking** using Ultralytics YOLO, ByteTrack, OpenCV, and PySide6. The application displays object classes, confidences, persistent (best-effort) tracking IDs, trails, directions, and visible durations.
 
-> **Current status:** v0.3.0 movement analytics. The source code has been syntax-checked and pure-Python modules tested, but Windows webcam, GUI, and real-model end-to-end testing must be completed on a user's device. Do not treat it as production-validated software yet.
+> **Current status:** v0.4.0 video analysis. The source code has been syntax-checked and pure-Python modules tested, but Windows webcam, GUI, and real-model end-to-end testing must be completed on a user's device. Do not treat it as production-validated software yet.
 
-## Features in v0.3.0
+## Features in v0.4.0
+
+- Select Video file, Import video, choose playback speed or Fast, and Start Tracking. Pause/resume or stop and start to replay. Progress and source timestamps appear below the feed.
+- Optional annotated MP4 export from the beginning, at source FPS, without audio. Codec support depends on OpenCV. Playback may be slower than requested due to inference.
+- Video movement durations use source time. CSV event timestamps remain wall-clock processing time. Seeking and source-timestamp CSV are deferred.
 
 - Optional session movement heatmap, accumulating moving object centres on processed frames while enabled; resets on restart.
 - Moving, stationary and peak object counts across all detected classes, independent of display filters.

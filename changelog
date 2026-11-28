@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.4.0] - 2026-11-28
+### Added
+- Local video input, playback pacing, fast analysis, progress and source timestamps.
+- Optional annotated MP4 export from start, with source-file overwrite guard.
+- Source-time movement durations for imported footage.
+### Notes
+- Seeking and source-timestamp CSV deferred; exports omit audio. Windows codec and GUI testing pending.
+
 ## [0.3.0] - 2026-11-28
 ### Added
 - Optional cumulative movement heatmap and moving/stationary/peak counts.
