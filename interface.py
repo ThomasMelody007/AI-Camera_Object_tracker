@@ -6,7 +6,7 @@ from PySide6.QtCore import QThread, Signal, Qt, QTimer
 from PySide6.QtGui import QImage, QPixmap
 from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QLabel, QPushButton,
     QHBoxLayout, QVBoxLayout, QGridLayout, QComboBox, QSpinBox, QDoubleSpinBox,
-    QCheckBox, QLineEdit, QFileDialog, QMessageBox, QGroupBox, QScrollArea)
+    QCheckBox, QLineEdit, QFileDialog, QMessageBox, QGroupBox, QScrollArea, QTableWidget, QTableWidgetItem, QHeaderView)
 from camera import open_camera, scan_cameras
 from detector import Detector
 from movement import Movement
@@ -59,6 +59,7 @@ class CameraWorker(QThread):
             i = 0
             previous = time.perf_counter()
             detections = []
+            started = time.monotonic()
             self.status.emit('Tracking active')
             while self.running:
                 if self.paused:
@@ -77,7 +78,9 @@ class CameraWorker(QThread):
                     detections = detector.track(frame, self.config.confidence, self.config.imgsz)
                     expired = motion.update(detections)
                     self.events.update(detections, expired, self.config.log_events)
-                drawn = annotate(frame.copy(), detections, self.config.trails)
+                category = self.config.category
+                visible = [o for o in detections if category == 'All' or (category == 'People' and o['class'] == 'person') or (category == 'Vehicles' and o['class'] in VEHICLES) or (category == 'Animals' and o['class'] in {'bird','cat','dog','horse','sheep','cow','elephant','bear','zebra','giraffe'})]
+                drawn = annotate(frame.copy(), visible, self.config.trails, self.config.focus_id, self.config.box_width, self.config.labels)
                 now = time.perf_counter()
                 fps = 1/max(now-previous, 1e-6)
                 previous = now
@@ -101,7 +104,7 @@ class CameraWorker(QThread):
                 rgb = cv2.cvtColor(drawn, cv2.COLOR_BGR2RGB)
                 qimg = QImage(rgb.data,w,h,3*w,QImage.Format.Format_RGB888).copy()
                 self.frame_ready.emit(qimg, {
-                    'fps': fps, 'objects':len(detections),
+                    'fps': fps, 'objects':len(visible), 'rows': [dict(o) for o in visible], 'elapsed': time.monotonic()-started,
                     'people':sum(o['class']=='person' for o in detections),
                     'vehicles':sum(o['class'] in VEHICLES for o in detections),
                     'unique':self.events.total, 'events':len(self.events.events),
@@ -147,13 +150,23 @@ class MainWindow(QMainWindow):
             lbl = QLabel(f'{title}\n—');lbl.setObjectName('metric');lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
             metrics.addWidget(lbl,index//3,index%3);self.metric_labels[key]=(lbl,title)
         left.addLayout(metrics)
+        self.table = QTableWidget(0,5)
+        self.table.setHorizontalHeaderLabels(['ID','Object','Confidence','Direction','Visible'])
+        self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
+        self.table.setMaximumHeight(155)
+        self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        self.table.cellClicked.connect(self.focus_row)
+        left.addWidget(self.table)
+        self.session = QLabel('Session: 00:00')
+        left.addWidget(self.session)
         self.message = QLabel('Ready — recordings and event logging are disabled by default.')
         self.message.setWordWrap(True)
         left.addWidget(self.message)
         panel = QWidget()
         panel.setMaximumWidth(370)
         right = QVBoxLayout(panel)
-        layout.addWidget(panel,1)
+        scroll = QScrollArea();scroll.setWidgetResizable(True);scroll.setWidget(panel);scroll.setMaximumWidth(390)
+        layout.addWidget(scroll,1)
         group = QGroupBox('CAMERA & SOURCE')
         grid = QGridLayout(group)
         self.source = QComboBox();self.source.setEditable(True)
@@ -186,7 +199,20 @@ class MainWindow(QMainWindow):
         self.trails=QCheckBox('Show movement trails');self.trails.setChecked(self.config.trails)
         self.logs=QCheckBox('Log entry/exit events');self.logs.setChecked(self.config.log_events)
         form.addWidget(self.trails,4,0,1,2);form.addWidget(self.logs,5,0,1,2)
+        self.category=QComboBox();self.category.addItems(['All','People','Vehicles','Animals']);self.category.setCurrentText(self.config.category)
+        self.labels=QCheckBox('Show labels');self.labels.setChecked(self.config.labels)
+        self.thickness=QSpinBox();self.thickness.setRange(1,6);self.thickness.setValue(self.config.box_width)
+        self.preset=QComboBox();self.preset.addItems(['Custom','Lightweight','Balanced','High accuracy'])
+        self.preset.currentTextChanged.connect(self.apply_preset)
+        form.addWidget(QLabel('Object filter'),6,0);form.addWidget(self.category,6,1)
+        form.addWidget(self.labels,7,0,1,2)
+        form.addWidget(QLabel('Box thickness'),8,0);form.addWidget(self.thickness,8,1)
+        form.addWidget(QLabel('Preset'),9,0);form.addWidget(self.preset,9,1)
+        for widget,signal in [(self.category,self.category.currentTextChanged),(self.labels,self.labels.toggled),(self.thickness,self.thickness.valueChanged),(self.confidence,self.confidence.valueChanged),(self.imgsz,self.imgsz.currentTextChanged),(self.interval,self.interval.valueChanged),(self.trails,self.trails.toggled)]:
+            signal.connect(self.live_settings)
         right.addWidget(detection)
+        clear=QPushButton('Clear focus');clear.clicked.connect(self.clear_focus);right.addWidget(clear)
+        full=QPushButton('Toggle fullscreen');full.clicked.connect(self.toggle_fullscreen);right.addWidget(full)
         self.start=QPushButton('START TRACKING');self.start.setObjectName('start');self.start.clicked.connect(self.start_worker)
         self.pause=QPushButton('PAUSE');self.pause.setEnabled(False);self.pause.clicked.connect(self.toggle_pause)
         self.stop=QPushButton('STOP');self.stop.setObjectName('stop');self.stop.setEnabled(False);self.stop.clicked.connect(self.stop_worker)
@@ -195,6 +221,30 @@ class MainWindow(QMainWindow):
         self.export=QPushButton('Export CSV');self.export.clicked.connect(self.export_csv)
         for item in (self.start,self.pause,self.stop,self.snapshot,self.record,self.export):right.addWidget(item)
         right.addStretch()
+
+    def live_settings(self,*args):
+        self.config.category=self.category.currentText()
+        self.config.labels=self.labels.isChecked()
+        self.config.box_width=self.thickness.value()
+        self.config.confidence=self.confidence.value()
+        self.config.imgsz=int(self.imgsz.currentText())
+        self.config.process_every=self.interval.value()
+        self.config.trails=self.trails.isChecked()
+
+    def apply_preset(self,name):
+        values={'Lightweight':('320',3),'Balanced':('416',1),'High accuracy':('640',1)}.get(name)
+        if values:
+            self.imgsz.setCurrentText(values[0]);self.interval.setValue(values[1])
+
+    def focus_row(self,row,column):
+        item=self.table.item(row,0)
+        if item:self.config.focus_id=int(item.text())
+
+    def clear_focus(self):
+        self.config.focus_id=None
+
+    def toggle_fullscreen(self):
+        self.showNormal() if self.isFullScreen() else self.showFullScreen()
 
     def scan(self):
         self.message.setText('Checking camera indices 0–4; other apps may temporarily lose camera access.')
@@ -214,6 +264,8 @@ class MainWindow(QMainWindow):
         self.config.device=self.device.currentText();self.config.process_every=self.interval.value()
         self.config.trails=self.trails.isChecked();self.config.log_events=self.logs.isChecked()
         self.config.flip=self.flip.currentText()
+        self.live_settings()
+        self.config.focus_id = None
         self.config.save()
 
     def start_worker(self):
@@ -246,6 +298,13 @@ class MainWindow(QMainWindow):
     def render(self,image,counts):
         self.image=image
         self.rescale()
+        rows=counts.pop('rows',[])
+        elapsed=int(counts.pop('elapsed',0))
+        self.session.setText(f'Session: {elapsed//60:02d}:{elapsed%60:02d}')
+        self.table.setRowCount(len(rows))
+        for row,obj in enumerate(rows):
+            for col,value in enumerate([obj['id'],obj['class'],f"{obj['confidence']:.0%}",obj['direction'],f"{obj['duration']:.1f}s"]):
+                self.table.setItem(row,col,QTableWidgetItem(str(value)))
         for key,value in counts.items():
             label,title=self.metric_labels[key]
             label.setText(f'{title}\n{value:.1f}' if key=='fps' else f'{title}\n{value}')

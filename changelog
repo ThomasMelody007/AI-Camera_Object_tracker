@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.2.0] - 2026-11-28
+### Added
+- Live object table, selected-ID highlighting, category display filters and session timer.
+- Live confidence, inference size, frame interval, trails, labels and box thickness controls.
+- Performance presets, fullscreen window and scrollable settings.
+### Notes
+- Orientation remains a between-session setting; heatmaps and custom colours are deferred.
+- Windows integration testing of these changes is pending.
+
 ## [0.1.1] - 2026-11-28
 ### Added
 - Camera orientation selector: off, horizontal, vertical and both-axis flip.

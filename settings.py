@@ -19,6 +19,10 @@ class Settings:
     device: str = 'cpu'
     process_every: int = 1
     flip: str = 'Off'
+    category: str = 'All'
+    labels: bool = True
+    box_width: int = 2
+    focus_id: int | None = None
     trails: bool = True
     log_events: bool = False
 
