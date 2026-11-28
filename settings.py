@@ -18,6 +18,7 @@ class Settings:
     model: str = 'yolo26n.pt'
     device: str = 'cpu'
     process_every: int = 1
+    flip: str = 'Off'
     trails: bool = True
     log_events: bool = False
 

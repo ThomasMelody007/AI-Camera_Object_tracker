@@ -68,6 +68,10 @@ class CameraWorker(QThread):
                 ok, frame = capture.read()
                 if not ok:
                     raise RuntimeError('Camera stopped providing frames. Check the source or network connection.')
+                # Transform before inference so boxes, trails and text stay aligned.
+                flip_code = {'Horizontal': 1, 'Vertical': 0, 'Both': -1}.get(self.config.flip)
+                if flip_code is not None:
+                    frame = cv2.flip(frame, flip_code)
                 i += 1
                 if i % self.config.process_every == 0:
                     detections = detector.track(frame, self.config.confidence, self.config.imgsz)
@@ -164,6 +168,10 @@ class MainWindow(QMainWindow):
         grid.addWidget(QLabel('Width'),3,0);grid.addWidget(self.width,3,1)
         grid.addWidget(QLabel('Height'),4,0);grid.addWidget(self.height,4,1)
         grid.addWidget(QLabel('Requested FPS'),5,0);grid.addWidget(self.camera_fps,5,1)
+        self.flip = QComboBox();self.flip.addItems(['Off','Horizontal','Vertical','Both'])
+        self.flip.setCurrentText(self.config.flip)
+        self.flip.setToolTip('Applied when tracking starts; stop and restart to change orientation.')
+        grid.addWidget(QLabel('Flip video'),6,0);grid.addWidget(self.flip,6,1)
         right.addWidget(group)
         detection = QGroupBox('DETECTION SETTINGS')
         form = QGridLayout(detection)
@@ -205,6 +213,7 @@ class MainWindow(QMainWindow):
         self.config.confidence=self.confidence.value();self.config.imgsz=int(self.imgsz.currentText())
         self.config.device=self.device.currentText();self.config.process_every=self.interval.value()
         self.config.trails=self.trails.isChecked();self.config.log_events=self.logs.isChecked()
+        self.config.flip=self.flip.currentText()
         self.config.save()
 
     def start_worker(self):
@@ -216,6 +225,7 @@ class MainWindow(QMainWindow):
         self.worker.error.connect(self.show_error)
         self.worker.finished.connect(self.finished)
         self.start.setEnabled(False);self.stop.setEnabled(True);self.pause.setEnabled(True);self.record.setEnabled(True)
+        self.flip.setEnabled(False)
         self.worker.start()
 
     def stop_worker(self):
@@ -224,6 +234,7 @@ class MainWindow(QMainWindow):
             self.message.setText('Stopping camera...')
 
     def finished(self):
+        self.flip.setEnabled(True)
         self.start.setEnabled(True);self.stop.setEnabled(False);self.pause.setEnabled(False);self.record.setEnabled(False)
         self.pause.setText('PAUSE');self.record.setText('Start recording')
 

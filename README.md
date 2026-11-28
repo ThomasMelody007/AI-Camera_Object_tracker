@@ -2,10 +2,11 @@
 
 A Windows-first, Python desktop application for **real-time AI object detection and multi-object tracking** using Ultralytics YOLO, ByteTrack, OpenCV, and PySide6. The application displays object classes, confidences, persistent (best-effort) tracking IDs, trails, directions, and visible durations.
 
-> **Current status:** v0.1.0 initial implementation. The source code has been syntax-checked and pure-Python modules tested, but Windows webcam, GUI, and real-model end-to-end testing must be completed on a user's device. Do not treat it as production-validated software yet.
+> **Current status:** v0.1.1 camera orientation update. The source code has been syntax-checked and pure-Python modules tested, but Windows webcam, GUI, and real-model end-to-end testing must be completed on a user's device. Do not treat it as production-validated software yet.
 
-## Features in v0.1.0
+## Features in v0.1.1
 
+- Camera & Source > Flip video: Off, Horizontal (mirror), Vertical, or Both (180 degrees). Stop tracking before changing the setting, then start again. The selected orientation applies to detection, trails, screenshots and recordings and is saved locally.
 - Windows webcam index (`0`, `1`, etc.) and HTTP(S)/RTSP/RTMP stream source; camera index scanning
 - YOLO26 nano default (model weights downloaded on first use), CPU by default, optional CUDA device `0`
 - ByteTrack identities, class/ID/confidence/bounding box annotations

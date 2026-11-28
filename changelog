@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.1] - 2026-11-28
+### Added
+- Camera orientation selector: off, horizontal, vertical and both-axis flip.
+- Apply orientation before detection to keep annotations and recordings aligned.
+- Save orientation in local settings; change between tracking sessions.
+
 ## [0.1.0] - 2026-11-28
 ### Added
 - First implementation of the Windows desktop application using PySide6.
