@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QLabel, QPush
 from camera import open_camera, scan_cameras
 from detector import Detector
 from movement import Movement
+from analytics import Analytics
 from tracker import annotate, VEHICLES
 from event_log import EventLog
 from settings import Settings
@@ -43,6 +44,8 @@ class CameraWorker(QThread):
         self.video_path = video_path
         self.speed = speed
         self.completed = False
+        self.analytics_spec = None
+        self.units = 'mph'
         self.running = True
         self.paused = False
         self.events = EventLog()
@@ -72,6 +75,7 @@ class CameraWorker(QThread):
                 source_fps = self.config.camera_fps
                 total = 0
             motion = Movement()
+            analytics = Analytics()
             i = 0
             previous = time.perf_counter()
             detections = []
@@ -102,6 +106,7 @@ class CameraWorker(QThread):
                 if i == 1 or i % self.config.process_every == 0:
                     detections = detector.track(frame, self.config.confidence, self.config.imgsz)
                     expired = motion.update(detections, now=video_time)
+                    analytics.update(detections, video_time if video_time is not None else tick, frame.shape, self.analytics_spec)
                     moving = sum(o['direction'] != 'Stationary' for o in detections)
                     peak = max(peak,len(detections))
                     fh,fw = frame.shape[:2]
@@ -123,6 +128,9 @@ class CameraWorker(QThread):
                     colors = cv2.applyColorMap((intensity*255).astype(np.uint8),cv2.COLORMAP_JET)
                     alpha = (intensity*0.65)[...,None]
                     base = (base*(1-alpha)+colors*alpha).astype(np.uint8)
+                analytics.draw(base)
+                for obj in visible:
+                    obj['speed_unit']=self.units
                 drawn = annotate(base, visible, self.config.trails, self.config.focus_id, self.config.box_width, self.config.labels, self.config.palette)
                 now = time.perf_counter()
                 fps = 1/max(now-previous, 1e-6)
@@ -147,6 +155,7 @@ class CameraWorker(QThread):
                 rgb = cv2.cvtColor(drawn, cv2.COLOR_BGR2RGB)
                 qimg = QImage(rgb.data,w,h,3*w,QImage.Format.Format_RGB888).copy()
                 self.frame_ready.emit(qimg, {
+                    'analytics_summary': analytics.summary(),
                     'position': i/source_fps if self.video_path else 0, 'total_seconds': total/source_fps if total else 0,
                     'fps': fps, 'objects':len(visible), 'rows': [dict(o) for o in visible], 'elapsed': time.monotonic()-started, 'moving': moving, 'peak': peak, 'stationary': len(detections)-moving,
                     'people':sum(o['class']=='person' for o in detections),
@@ -187,6 +196,8 @@ class MainWindow(QMainWindow):
         header.setStyleSheet('font-size:20px;font-weight:800;color:#6ee7c0;padding:7px;')
         left.addWidget(header)
         self.video = QLabel('Select a camera and press START TRACKING')
+        self.video.mousePressEvent=self.pick_point
+        self.pick_points=[];self.pick_mode=None
         self.video.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.video.setMinimumSize(500,330)
         self.video.setStyleSheet('background:#050910;border:1px solid #273244;border-radius:11px;color:#718198;font-size:16px;')
@@ -210,6 +221,7 @@ class MainWindow(QMainWindow):
         self.position = QLabel('');left.addWidget(self.position)
         self.analytics = QLabel('Moving: 0 | Stationary: 0 | Peak objects: 0')
         left.addWidget(self.analytics)
+        self.zone_summary=QLabel('');left.addWidget(self.zone_summary)
         self.message = QLabel('Ready — recordings and event logging are disabled by default.')
         self.message.setWordWrap(True)
         left.addWidget(self.message)
@@ -279,6 +291,14 @@ class MainWindow(QMainWindow):
         form.addWidget(self.heatmap,10,0,1,2)
         form.addWidget(QLabel('Box colour'),11,0);form.addWidget(self.palette,11,1)
         right.addWidget(detection)
+        geo=QGroupBox('SPATIAL ANALYTICS');g=QVBoxLayout(geo)
+        self.geo_mode=QComboBox();self.geo_mode.addItems(['Calibration','Crossing line','Detection zone']);g.addWidget(self.geo_mode)
+        self.real_width=QDoubleSpinBox();self.real_width.setRange(0.1,1000);self.real_width.setValue(2);self.real_width.setSuffix(' m width');g.addWidget(self.real_width)
+        self.real_height=QDoubleSpinBox();self.real_height.setRange(0.1,1000);self.real_height.setValue(2);self.real_height.setSuffix(' m depth');g.addWidget(self.real_height)
+        self.units=QComboBox();self.units.addItems(['mph','km/h','m/s']);self.units.currentTextChanged.connect(self.change_units);g.addWidget(self.units)
+        pick=QPushButton('Draw / calibrate on feed');pick.clicked.connect(self.begin_pick);g.addWidget(pick)
+        clear_geo=QPushButton('Clear spatial analytics');clear_geo.clicked.connect(self.clear_geo);g.addWidget(clear_geo)
+        right.addWidget(geo)
         clear=QPushButton('Clear focus');clear.clicked.connect(self.clear_focus);right.addWidget(clear)
         full=QPushButton('Toggle fullscreen');full.clicked.connect(self.toggle_fullscreen);right.addWidget(full)
         self.start=QPushButton('START TRACKING');self.start.setObjectName('start');self.start.clicked.connect(self.start_worker)
@@ -289,6 +309,37 @@ class MainWindow(QMainWindow):
         self.export=QPushButton('Export CSV');self.export.clicked.connect(self.export_csv)
         for item in (self.start,self.pause,self.stop,self.snapshot,self.record,self.export):right.addWidget(item)
         right.addStretch()
+
+    def change_units(self,value):
+        if self.worker:self.worker.units=value
+
+    def clear_geo(self):
+        self.pick_mode=None;self.pick_points=[]
+        if self.worker:self.worker.analytics_spec=None
+
+    def begin_pick(self):
+        if not self.worker or not self.worker.isRunning() or self.image is None:return
+        self.pick_mode=self.geo_mode.currentText();self.pick_points=[]
+        self.message.setText('Click two endpoints' if self.pick_mode=='Crossing line' else 'Click four corners in order: top-left, top-right, bottom-right, bottom-left')
+
+    def pick_point(self,event):
+        if not self.pick_mode or not self.worker or not self.worker.isRunning() or self.image is None:return
+        pix=self.video.pixmap()
+        if pix is None or pix.isNull():return
+        x=(event.position().x()-(self.video.width()-pix.width())/2)/pix.width()
+        y=(event.position().y()-(self.video.height()-pix.height())/2)/pix.height()
+        if not (0<=x<=1 and 0<=y<=1):return
+        self.pick_points.append((x,y))
+        needed=2 if self.pick_mode=='Crossing line' else 4
+        self.message.setText(f'Points selected: {len(self.pick_points)}/{needed}')
+        if len(self.pick_points)==needed:
+            pts=np.float32(self.pick_points)
+            valid=(np.linalg.norm(pts[1]-pts[0])>0.01) if needed==2 else (cv2.isContourConvex(pts) and abs(cv2.contourArea(pts))>0.0001)
+            if valid:
+                self.worker.analytics_spec=(self.pick_mode,tuple(self.pick_points),self.real_width.value(),self.real_height.value())
+                self.message.setText('Spatial analytics active; counters reset.')
+            else:self.message.setText('Invalid points; draw again.')
+            self.pick_mode=None;self.pick_points=[]
 
     def mode_changed(self,*args):
         video=self.mode.currentText()=='Video file'
@@ -360,6 +411,7 @@ class MainWindow(QMainWindow):
                 self.message.setText('Choose a different output file.');return
         self.progress.setVisible(bool(video));self.progress.setValue(0);self.position.clear()
         self.worker=CameraWorker(self.config,video,self.speed.currentText(),output)
+        self.pick_mode=None;self.pick_points=[];self.worker.units=self.units.currentText()
         for widget in (self.mode,self.file,self.browse,self.speed,self.export_video):widget.setEnabled(False)
         self.worker.frame_ready.connect(self.render)
         self.worker.status.connect(self.message.setText)
@@ -386,6 +438,7 @@ class MainWindow(QMainWindow):
         self.pause.setText('RESUME' if self.worker.paused else 'PAUSE')
 
     def render(self,image,counts):
+        self.zone_summary.setText(counts.pop('analytics_summary',''))
         pos=counts.pop('position',0);total=counts.pop('total_seconds',0)
         if self.worker and self.worker.video_path:
             self.progress.setRange(0,1000 if total else 0)

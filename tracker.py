@@ -14,6 +14,11 @@ def annotate(frame, objects, show_trails=True, focus_id=None, thickness=2, show_
         if focused: color = (0, 220, 255)
         cv2.rectangle(frame, (x1,y1), (x2,y2), color, thickness + (2 if focused else 0))
         label = f"{obj['class']} #{obj['id']}  {obj['confidence']:.0%}  {obj['direction']}  {obj['duration']:.1f}s"
+        if 'distance_m' in obj:
+            unit=obj.get('speed_unit','mph')
+            speed=obj.get('speed_mps')
+            label += f"  {obj['distance_m']:.1f}m"
+            if speed is not None:label += f"  {speed*{'mph':2.23694,'km/h':3.6,'m/s':1}[unit]:.1f} {unit}"
         font = cv2.FONT_HERSHEY_SIMPLEX
         scale = 0.48
         w,h = cv2.getTextSize(label,font,scale,1)[0]

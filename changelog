@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0] - 2026-11-28
+### Added
+- Interactive four-point ground-plane calibration, estimated speed and distance labels, finite crossing line and quadrilateral zone counters.
+- OctoStream iPhone setup documented following successful user test.
+### Notes
+- One spatial mode at a time; fixed camera required for calibration. Runtime testing pending. Profiles and reconnection deferred.
+
 ## [0.4.0] - 2026-11-28
 ### Added
 - Local video input, playback pacing, fast analysis, progress and source timestamps.

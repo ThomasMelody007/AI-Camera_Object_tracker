@@ -2,9 +2,15 @@
 
 A Windows-first, Python desktop application for **real-time AI object detection and multi-object tracking** using Ultralytics YOLO, ByteTrack, OpenCV, and PySide6. The application displays object classes, confidences, persistent (best-effort) tracking IDs, trails, directions, and visible durations.
 
-> **Current status:** v0.4.0 video analysis. The source code has been syntax-checked and pure-Python modules tested, but Windows webcam, GUI, and real-model end-to-end testing must be completed on a user's device. Do not treat it as production-validated software yet.
+> **Current status:** v0.5.0 video analysis. The source code has been syntax-checked and pure-Python modules tested, but Windows webcam, GUI, and real-model end-to-end testing must be completed on a user's device. Do not treat it as production-validated software yet.
 
-## Features in v0.4.0
+## Features in v0.5.0
+
+- Spatial analytics: choose Calibration, Crossing line or Detection zone, then Draw / calibrate on feed during tracking. Select two endpoints or four ordered corners. One mode at a time; changing geometry resets counters.
+- Calibration: enter actual rectangle width and depth in metres, click its four ground-plane corners in order. Speed and distance labels apply inside that rectangle only. Use a fixed camera; estimates are not enforcement-grade. Track gaps reset distance.
+- Crossing counts use the finite line; zone counts use bottom-centre points and observed transitions, not disappearance. Counts cover all classes.
+- OctoStream on iPhone was successfully tested by the project owner: same Wi-Fi, start RTSP server, paste its URL into Live camera mode.
+- New spatial features have not yet been runtime tested. Saved profiles and automatic reconnect remain deferred.
 
 - Select Video file, Import video, choose playback speed or Fast, and Start Tracking. Pause/resume or stop and start to replay. Progress and source timestamps appear below the feed.
 - Optional annotated MP4 export from the beginning, at source FPS, without audio. Codec support depends on OpenCV. Playback may be slower than requested due to inference.
@@ -29,7 +35,7 @@ A Windows-first, Python desktop application for **real-time AI object detection 
 - Optional entry/exit timeout CSV log, screenshots, opt-in MP4 recording
 - Threaded inference to avoid blocking GUI during normal tracking
 
-**Limitations:** Tracker IDs are not guaranteed across long occlusions or source restarts. Entries are first track sightings, exits are inactivity timeouts rather than geometrically verified passage through a boundary. Direction is in image coordinates; physical speed in km/h or mph requires camera calibration and is **not implemented**. Skipped inference frames reuse the last detections, so the overlay can lag movement. Recorded video is created using the actual camera-frame dimensions, but MP4 codec availability and recording stability must still be validated on Windows. No remote camera account authentication or source URL obfuscation is included; avoid putting passwords in URL fields when screen sharing.
+**Limitations:** Tracker IDs are not guaranteed across long occlusions or source restarts. Entries are first track sightings, exits are inactivity timeouts rather than geometrically verified passage through a boundary. Direction is in image coordinates; physical speed requires a fixed camera and valid ground-plane calibration. Skipped inference frames reuse the last detections, so the overlay can lag movement. Recorded video is created using the actual camera-frame dimensions, but MP4 codec availability and recording stability must still be validated on Windows. No remote camera account authentication or source URL obfuscation is included; avoid putting passwords in URL fields when screen sharing.
 
 ## Install on Windows
 
