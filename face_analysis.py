@@ -4,18 +4,21 @@ from urllib.request import urlopen
 import cv2
 from collections import deque
 from math import hypot
+from threading import Lock
+MODEL_LOCK=Lock()
 
 MODEL=Path.home()/'.ai_camera_tracker'/'models'/'face_detection_yunet_2023mar.onnx'
 URL='https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx'
 
 class FaceAnalysis:
     def __init__(self):
-        if not MODEL.is_file():
-            MODEL.parent.mkdir(parents=True,exist_ok=True)
-            with urlopen(URL,timeout=20) as response:
-                data=response.read(2_000_001)
-            if not 10000<len(data)<=2_000_000:raise RuntimeError('Invalid YuNet model download')
-            temp=MODEL.with_suffix('.tmp');temp.write_bytes(data);temp.replace(MODEL)
+        with MODEL_LOCK:
+            if not MODEL.is_file():
+                MODEL.parent.mkdir(parents=True,exist_ok=True)
+                with urlopen(URL,timeout=20) as response:
+                    data=response.read(2_000_001)
+                if not 10000<len(data)<=2_000_000:raise RuntimeError('Invalid YuNet model download')
+                temp=MODEL.with_suffix('.tmp');temp.write_bytes(data);temp.replace(MODEL)
         self.detector=cv2.FaceDetectorYN.create(str(MODEL),'',(320,320))
     def detect(self,frame,confidence):
         h,w=frame.shape[:2];scale=min(1,640/max(w,h))

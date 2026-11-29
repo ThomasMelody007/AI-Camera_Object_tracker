@@ -4,7 +4,7 @@ import cv2
 import numpy as np
 from pathlib import Path
 from PySide6.QtCore import Qt,QTimer,Signal
-from PySide6.QtWidgets import QMainWindow,QWidget,QGridLayout,QVBoxLayout,QHBoxLayout,QPushButton,QLabel,QLineEdit,QComboBox,QCheckBox,QFileDialog,QDialog,QFormLayout,QSpinBox,QDoubleSpinBox,QDialogButtonBox,QTabWidget
+from PySide6.QtWidgets import QMainWindow,QWidget,QGridLayout,QVBoxLayout,QHBoxLayout,QPushButton,QLabel,QLineEdit,QComboBox,QCheckBox,QFileDialog,QDialog,QFormLayout,QSpinBox,QDoubleSpinBox,QDialogButtonBox,QTabWidget,QTableWidget,QTableWidgetItem,QHeaderView
 from interface import CameraWorker,STYLE
 from settings import Settings
 from performance import SystemMonitor, PerformancePanel
@@ -16,10 +16,10 @@ class Tile(QWidget):
     def __init__(self,index,profile):
         super().__init__()
         self.index=index
-        self.options=dict(flip='Off',rotation='0',resolution='1280x720',fps=30,confidence=0.35,category='All',palette='Default',trails=True,labels=True,ai_enabled=True,zoom='1x')
+        self.options=dict(flip='Off',rotation='0',resolution='1280x720',fps=30,confidence=0.35,category='All',palette='Default',trails=True,labels=True,ai_enabled=True,zoom='1x',face_enabled=False,face_confidence=.75,face_landmarks=False,face_ids=True,face_trails=False,face_privacy='Normal',face_strength=80,face_padding=30)
         self.options.update({k:v for k,v in profile.get('options',{}).items() if k in self.options} if isinstance(profile.get('options'),dict) else {})
         self.geometry=profile.get('geometry');self.pick_mode=None;self.points=[];self.geometry_key=profile.get('geometry_key');self.units=profile.get('units','mph')
-        self.worker=None;self.image=None;self.count=0;self.wanted=False
+        self.worker=None;self.image=None;self.count=0;self.wanted=False;self.face_count=0;self.face_rows=[]
         self.setStyleSheet(STYLE)
         layout=QVBoxLayout(self)
         self.name=QLineEdit(profile.get('name',f'Camera {index+1}'))
@@ -36,6 +36,7 @@ class Tile(QWidget):
         self.spatial=QLabel('Spatial analytics off');self.spatial.setWordWrap(True);layout.addWidget(self.spatial)
         self.performance=PerformancePanel(lambda:self.worker);layout.addWidget(self.performance)
         self.stats=QLabel('No active statistics');self.stats.setWordWrap(True);layout.addWidget(self.stats)
+        self.face_status=QLabel('Faces: off');self.face_status.setWordWrap(True);layout.addWidget(self.face_status)
         row=QHBoxLayout();layout.addLayout(row)
         self.go=QPushButton('Start');self.go.clicked.connect(self.start)
         self.pause=QPushButton('Pause');self.pause.clicked.connect(self.toggle_pause)
@@ -55,7 +56,7 @@ class Tile(QWidget):
     def edit_settings(self):
         dialog=QDialog(self);dialog.setWindowTitle('Camera settings — live on OK');outer=QVBoxLayout(dialog);tabs=QTabWidget();outer.addWidget(tabs)
         forms={}
-        for name in ('Camera','Detection','Analytics','Performance'):
+        for name in ('Camera','Detection','Analytics','Face Analysis','Performance'):
             page=QWidget();forms[name]=QFormLayout(page);tabs.addTab(page,name)
         form=forms['Camera']
         fields={}
@@ -69,6 +70,26 @@ class Tile(QWidget):
         checks={}
         for key,label in [('trails','Movement trails'),('labels','Labels'),('ai_enabled','AI detection')]:
             w=QCheckBox();w.setChecked(bool(self.options[key]));checks[key]=w;forms['Detection'].addRow(label,w)
+        ff=forms['Face Analysis']
+        for key,label in [('face_enabled','Enable face detection'),('face_landmarks','Facial landmarks'),('face_ids','Temporary IDs'),('face_trails','Movement trails')]:
+            w=QCheckBox();w.setChecked(bool(self.options[key]));checks[key]=w;ff.addRow(label,w)
+        privacy=QComboBox();privacy.addItems(['Normal','Blur','Pixelate','Blackout']);privacy.setCurrentText(self.options['face_privacy']);fields['face_privacy']=privacy;ff.addRow('Privacy mode',privacy)
+        face_conf=QDoubleSpinBox();face_conf.setRange(.30,.95);face_conf.setSingleStep(.05);face_conf.setValue(self.options['face_confidence']);ff.addRow('Face confidence',face_conf)
+        strength=QSpinBox();strength.setRange(10,100);strength.setValue(self.options['face_strength']);strength.setSuffix('%');ff.addRow('Mask strength',strength)
+        padding=QSpinBox();padding.setRange(0,100);padding.setValue(self.options['face_padding']);padding.setSuffix('%');ff.addRow('Extra coverage per side',padding)
+        notice=QLabel('Privacy modes enable detection. Missed faces may remain visible. Review recordings.');notice.setWordWrap(True);ff.addRow(notice)
+        face_live=QLabel(self.face_status.text());face_live.setWordWrap(True);ff.addRow(face_live)
+        table=QTableWidget(0,3);table.setHorizontalHeaderLabels(['ID','Confidence','Visible span']);table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers);table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch);ff.addRow(table)
+        def refresh_faces():
+            face_live.setText(self.face_status.text());table.setRowCount(len(self.face_rows))
+            for row,(ident,score,duration) in enumerate(self.face_rows):
+                for col,value in enumerate((str(ident),f'{score:.0%}',f'{duration:.1f}s')):table.setItem(row,col,QTableWidgetItem(value))
+        def focus_face(row,col):
+            item=table.item(row,0)
+            if item and self.worker:self.worker.config.face_focus=int(item.text())
+        table.cellClicked.connect(focus_face)
+        clear_focus=QPushButton('Clear face focus');clear_focus.clicked.connect(lambda:setattr(self.worker.config,'face_focus',None) if self.worker else None);ff.addRow(clear_focus)
+        face_timer=QTimer(dialog);face_timer.timeout.connect(refresh_faces);face_timer.start(500);refresh_faces()
         preset=QComboBox();preset.addItems(['Lightweight','Balanced','High accuracy']);preset.setCurrentText(self.preset.currentText());forms['Performance'].addRow('Preset',preset)
         live=QLabel(self.status.text());forms['Performance'].addRow(live)
         timer=QTimer(dialog);timer.timeout.connect(lambda:live.setText(self.status.text()));timer.start(500)
@@ -84,7 +105,7 @@ class Tile(QWidget):
         clear.clicked.connect(lambda:(action.append('clear'),dialog.accept()))
         buttons=QDialogButtonBox(QDialogButtonBox.StandardButton.Ok|QDialogButtonBox.StandardButton.Cancel);buttons.accepted.connect(dialog.accept);buttons.rejected.connect(dialog.reject);outer.addWidget(buttons)
         if dialog.exec():
-            self.options.update({k:w.currentText() for k,w in fields.items()});self.options.update({k:w.isChecked() for k,w in checks.items()});self.options.update(fps=fps.value(),confidence=conf.value());self.preset.setCurrentText(preset.currentText());self.apply_live();self.rescale()
+            self.options.update({k:w.currentText() for k,w in fields.items()});self.options.update({k:w.isChecked() for k,w in checks.items()});self.options.update(fps=fps.value(),confidence=conf.value(),face_confidence=face_conf.value(),face_strength=strength.value(),face_padding=padding.value());self.preset.setCurrentText(preset.currentText());self.apply_live();self.rescale()
             self.units=units.currentText()
             if self.worker:self.worker.units=self.units
             if action and action[0]=='clear':self.clear_geometry()
@@ -119,7 +140,7 @@ class Tile(QWidget):
         if not self.worker or not self.worker.isRunning():return
         cfg=self.worker.config
         if (cfg.flip,cfg.rotation,cfg.ai_enabled)!=(self.options['flip'],self.options['rotation'],self.options['ai_enabled']):self.clear_geometry()
-        for key in ('flip','rotation','confidence','category','palette','trails','labels','ai_enabled'):setattr(cfg,key,self.options[key])
+        for key in ('flip','rotation','confidence','category','palette','trails','labels','ai_enabled','face_enabled','face_confidence','face_landmarks','face_ids','face_trails','face_privacy','face_strength','face_padding'):setattr(cfg,key,self.options[key])
         cfg.heatmap=self.heat.isChecked()
         cfg.imgsz,cfg.process_every={'Lightweight':(320,3),'Balanced':(416,1),'High accuracy':(640,1)}[self.preset.currentText()]
     def snapshot(self):
@@ -135,10 +156,11 @@ class Tile(QWidget):
         cfg=Settings.load();cfg.source=self.source.text().strip();cfg.focus_id=None;cfg.category='All';cfg.heatmap=self.heat.isChecked()
         cfg.width,cfg.height=map(int,self.options['resolution'].split('x'))
         cfg.camera_fps=self.options['fps'];cfg.log_events=False
-        for key in ('flip','rotation','confidence','category','palette','trails','labels','ai_enabled'):setattr(cfg,key,self.options[key])
+        for key in ('flip','rotation','confidence','category','palette','trails','labels','ai_enabled','face_enabled','face_confidence','face_landmarks','face_ids','face_trails','face_privacy','face_strength','face_padding'):setattr(cfg,key,self.options[key])
         cfg.imgsz,cfg.process_every={'Lightweight':(320,3),'Balanced':(416,1),'High accuracy':(640,1)}[self.preset.currentText()]
         self.worker=CameraWorker(cfg)
-        self.worker.disable_faces=True
+        cfg.face_focus=None
+        self.face_count=0;self.face_rows=[];self.image=None;self.feed.clear();self.feed.setText('Starting…')
         self.worker.units=self.units
         if self.geometry and self.geometry_key==self.key():self.worker.analytics_spec=self.geometry
         elif self.geometry:self.clear_geometry()
@@ -150,6 +172,8 @@ class Tile(QWidget):
     def render(self,image,counts):
         self.performance.update_counts(counts)
         self.image=image;self.count=counts['objects']
+        self.face_count=counts.get('faces',0);total,peak,self.face_rows=counts.get('face_stats',(0,0,[]));error=counts.get('face_error','')
+        self.face_status.setText('Face error: '+error if error else f"Faces {self.face_count} | Tracks {total} | Peak {peak} | {self.options['face_privacy']}" if self.options['face_enabled'] or self.options['face_privacy']!='Normal' else 'Faces: off')
         if self.worker and not self.worker.recording:self.record.setText('Record')
         self.status.setText(f"Online | {counts['fps']:.1f} FPS | {self.count} objects")
         ms=counts.get('inference_ms');timing=f'{ms:.1f} ms' if ms is not None else 'AI off / waiting'
@@ -169,12 +193,13 @@ class Tile(QWidget):
         if self.worker:
             self.worker.paused=not self.worker.paused
             self.pause.setText('Resume' if self.worker.paused else 'Pause')
-            if self.worker.paused:self.status.setText('Paused');self.stats.setText('Paused');self.count=0
+            if self.worker.paused:self.status.setText('Paused');self.stats.setText('Paused');self.count=0;self.face_count=0;self.face_rows=[];self.face_status.setText('Faces: paused')
     def stop_feed(self):
         self.wanted=False;self.timer.stop()
         if self.worker:self.worker.stop()
-        self.count=0
+        self.count=0;self.face_count=0;self.face_rows=[]
     def finished(self):
+        self.face_count=0;self.face_rows=[];self.face_status.setText('Faces: offline')
         self.pick_mode=None;self.points=[];self.spatial.setText('Saved geometry' if self.geometry else 'Spatial analytics off');self.stats.setText('No active statistics');self.count=0;self.controls(False);self.pause.setText('Pause');self.record.setText('Record')
         if self.wanted and self.retry.isChecked() and self.source.text().startswith(('rtsp://','http://','https://','rtmp://')):
             self.status.setText('Reconnecting in 5 seconds');self.timer.start(5000);self.stop.setEnabled(True)
@@ -222,7 +247,7 @@ class MultiWindow(QMainWindow):
             if tile.isVisible() and tile.source.text().strip():tile.start()
     def refresh(self):
         active=sum(bool(t.worker and t.worker.isRunning()) for t in self.tiles)
-        self.summary.setText(f'Running workers: {active} | Visible detections: {sum(t.count for t in self.tiles)} (not deduplicated)')
+        self.summary.setText(f'Running workers: {active} | Visible detections: {sum(t.count for t in self.tiles)} | Faces: {sum(t.face_count for t in self.tiles)} (not deduplicated)')
     def save(self):
         try:
             PROFILE.parent.mkdir(parents=True,exist_ok=True)

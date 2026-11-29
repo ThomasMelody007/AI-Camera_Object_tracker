@@ -1,3 +1,7 @@
+## [0.7.3] - 2026-11-29
+- Independent multi-camera face analysis, statistics, focus and privacy settings with profile persistence.
+- Serialize initial YuNet model download across workers; retain 64-pixel blur optimisation (97.44% fewer Gaussian blur input pixels for a 400 x 400 mask).
+
 ## [0.7.2.1] - 2026-11-29
 - Reduce Gaussian blur computation using bounded-resolution face regions.
 - Example: a 400 x 400 face region previously blurred 160,000 pixels; the optimised 64 x 64 region blurs 4,096 pixels (97.44% fewer, approximately 39.06 times fewer pixels).

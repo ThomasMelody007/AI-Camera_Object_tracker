@@ -123,3 +123,6 @@ Single-camera and imported footage: Normal, Blur, Pixelate, Blackout, adjustable
 
 ### v0.7.2.1 — Blur Performance Fix
 Gaussian blur runs on a reduced face region (maximum 64 pixels on its longest side), then scales smoothly to the original mask size. Pixelation and blackout are unchanged. Privacy remains best-effort; review outputs.
+
+### v0.7.3 — Multi-Camera Face Integration
+Each camera has a Face Analysis settings tab, independent anonymous tracks, face counts, focus, confidence, landmarks, trails and privacy modes. Apply settings with OK while running; Save profiles persists options. Each worker uses its own detector and shares only the cached model file; initial download is serialized. Dashboard face counts are not deduplicated across cameras. Optimised blur retains the 64-pixel longest-side limit. Screenshots and recordings use annotated frames; privacy changes affect subsequent frames only. Review outputs for missed faces. Multiple detectors increase CPU demand.
