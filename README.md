@@ -153,4 +153,4 @@ Automated Windows tests now exit without interactive error dialogs and preserve 
 Windows packaging pins matching CPU Torch 2.9.1 and Torchvision 0.24.1, includes native torchvision extensions, and verifies native NMS in both the build environment and executable. Windows verification pending.
 
 ## ARGUS startup preview (experimental)
-Run `preview_startup.bat` to preview the independent ASCII animation. Uses existing .venv or creates a small PySide6-only preview environment. R replays; Esc closes. Optional `assets/argus_logo.png` replaces the drawn placeholder. Status messages are simulated. The installed application is unchanged.
+Run `preview_startup.bat` to preview the independent ASCII animation. Uses existing .venv or creates a small PySide6-only preview environment. R replays; Esc closes. The final eye is drawn entirely from ARGUS INTELLIGENCE characters; no image asset is needed. Status messages are simulated. The installed application is unchanged.

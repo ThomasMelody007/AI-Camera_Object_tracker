@@ -3,13 +3,12 @@ import math
 import random
 import sys
 import time
-from pathlib import Path
 from PySide6.QtCore import Qt, QTimer, QRectF
-from PySide6.QtGui import QColor, QFont, QPainter, QPixmap, QPen
+from PySide6.QtGui import QColor, QFont, QPainter
 from PySide6.QtWidgets import QApplication, QWidget
 
 NAME = "ARGUSINTELLIGENCE"
-N = 1400
+N = 2400
 DURATION = 12.0
 
 def ease(x):
@@ -32,7 +31,22 @@ class Preview(QWidget):
                 r += .23*(-y-.55)/.45
                 a = (i % 4)*math.pi/2
             self.points.append((r*math.cos(a), y, r*math.sin(a), rng.uniform(0,math.tau), rng.uniform(40,350)))
-        self.logo = QPixmap(str(Path(__file__).parent/'assets'/'argus_logo.png'))
+        self.eye = []
+        for x in range(-280, 281, 7):
+            for y in range(-115, 116, 10):
+                u=x/280
+                top=-100*(1-u*u)-12*u
+                bottom=100*(1-u*u)-12*u
+                thickness=30*(1-abs(u))**.6
+                r=math.hypot(x,y)
+                a=math.atan2(y,x)
+                lid=(top<=y<=top+thickness or bottom-thickness<=y<=bottom)
+                ring=53<=r<=76 and abs(math.sin(a*2))>.19
+                tick=(abs(x)<=7 and 51<=abs(y)<=88) or (abs(y)<=5 and 51<=abs(x)<=88)
+                if lid or ring or tick:
+                    shade=int(155+90*(.5+.5*math.sin(x*.035+y*.06)))
+                    self.eye.append((500+x,260+y,shade))
+        rng.shuffle(self.eye)
         self.start = time.monotonic()
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.update)
@@ -45,7 +59,8 @@ class Preview(QWidget):
             self.start = time.monotonic()
 
     def paintEvent(self, event):
-        t = min(DURATION, time.monotonic()-self.start)
+        elapsed = time.monotonic()-self.start
+        t = min(DURATION, elapsed)
         p = QPainter(self)
         p.fillRect(self.rect(), QColor('black'))
         scale = min(self.width()/1000, self.height()/680)
@@ -60,8 +75,8 @@ class Preview(QWidget):
             p.setFont(QFont('Consolas', 22))
             p.drawText(QRectF(0,255,1000,60),Qt.AlignmentFlag.AlignCenter,'I N T E L L I G E N C E')
             p.setOpacity(1)
-        elif t < 10:
-            p.setFont(QFont('Consolas', 9))
+        else:
+            p.setFont(QFont('Consolas', 8))
             morph=ease((t-2)/2)
             launch=max(0,min(1,(t-5)/2))
             angle=t*1.5
@@ -73,30 +88,33 @@ class Preview(QWidget):
                 zz=x*math.sin(angle)+z*math.cos(angle)
                 depth=3/(3+zz)
                 rx=500+xx*210*depth
-                ry=270-y*180*depth-390*launch**2
+                ry=270-y*180*depth-230*launch**2
                 sx=500+((i%len(NAME))-(len(NAME)-1)/2)*20
                 sy=225 if i%len(NAME)<5 else 285
                 px=sx+(rx-sx)*morph
                 py=sy+(ry-sy)*morph
+                shade=int(120+120*max(0,min(1,(zz+.4)/.8)))
                 if t>=7:
-                    px=500+math.cos(a)*r*burst
-                    py=40+math.sin(a)*r*burst
-                    theta=i*math.tau/N*2
-                    if i<N*.65:
-                        ex=500+230*math.cos(theta)
-                        ey=270+100*math.sin(theta)*abs(math.sin(theta))
-                    else:
-                        ex=500+70*math.cos(theta*3)
-                        ey=270+70*math.sin(theta*3)
+                    # Start the burst at the actual final rocket coordinates.
+                    angle7=7*1.5
+                    xx7=x*math.cos(angle7)-z*math.sin(angle7)
+                    zz7=x*math.sin(angle7)+z*math.cos(angle7)
+                    depth7=3/(3+zz7)
+                    px=500+xx7*210*depth7+math.cos(a)*r*burst
+                    py=40-y*180*depth7+math.sin(a)*r*burst
+                    ex,ey,target_shade=self.eye[i%len(self.eye)]
                     px+=(ex-px)*gather
                     py+=(ey-py)*gather
-                shade=int(120+120*max(0,min(1,(zz+.4)/.8)))
-                key=(round(px/8),round(py/12))
+                    shade=int(shade+(target_shade-shade)*gather)
+                if t>=10:
+                    px,py,shade=self.eye[i%len(self.eye)]
+                    shade=max(0,min(255,int(shade+9*math.sin(elapsed*3+px*.02))))
+                key=(round(px/7),round(py/10))
                 if key not in cells or cells[key][0]<shade:
                     cells[key]=(shade,NAME[i%len(NAME)])
             for (x,y),(shade,ch) in cells.items():
                 p.setPen(QColor(shade,shade,shade))
-                p.drawText(x*8,y*12,ch)
+                p.drawText(x*7,y*10,ch)
             if 4.5<t<7:
                 for i in range(150):
                     age=((i/150+t*2)%1)
@@ -105,23 +123,8 @@ class Preview(QWidget):
                     shade=int(220*(1-age))
                     p.setPen(QColor(shade,shade,shade))
                     p.drawText(int(px),int(py),'.:+*'[i%4])
-        else:
-            p.setOpacity(ease((t-10)/.8))
-            if not self.logo.isNull():
-                logo=self.logo.scaled(480,270,Qt.AspectRatioMode.KeepAspectRatio,Qt.TransformationMode.SmoothTransformation)
-                p.drawPixmap(500-logo.width()//2,80,logo)
-            else:
-                from PySide6.QtGui import QPainterPath
-                p.setPen(QPen(QColor('#dddddd'),5))
-                path=QPainterPath()
-                path.moveTo(270,215)
-                path.quadTo(500,-10,730,215)
-                path.quadTo(500,440,270,215)
-                p.drawPath(path)
-                p.drawEllipse(QRectF(435,150,130,130))
-                for a in range(4):
-                    theta=a*math.pi/2
-                    p.drawLine(int(500+58*math.cos(theta)),int(215+58*math.sin(theta)),int(500+78*math.cos(theta)),int(215+78*math.sin(theta)))
+        if t>=10:
+            p.setOpacity(ease((t-10)/1.3))
             p.setPen(QColor('#eeeeee'))
             p.setFont(QFont('Consolas',40))
             p.drawText(QRectF(0,365,1000,60),Qt.AlignmentFlag.AlignCenter,'A R G U S')

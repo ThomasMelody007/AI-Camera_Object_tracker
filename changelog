@@ -1,3 +1,7 @@
+## [Startup preview 0.2] - 2026-11-29
+- Replace static logo reveal with a persistent ASCII eye, tapered eyelids, segmented reticle and animated silver shading.
+- Increase projected samples from 1,400 to 2,400; smooth burst from final rocket coordinates into the eye. Fade in software name without replacing the eye. FPS not measured.
+
 ## [Startup preview 0.1] - 2026-11-29
 - Independent ARGUS Intelligence to ASCII rocket, launch, particle burst and ARGUS Vision reveal concept. 1,400 projected character samples; 16 ms repaint target, not measured FPS. No integration with production startup.
 
