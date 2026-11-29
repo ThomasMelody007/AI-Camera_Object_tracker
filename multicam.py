@@ -229,6 +229,7 @@ class MultiWindow(QMainWindow):
             if not isinstance(profiles,list):profiles=[]
         except (OSError,ValueError):profiles=[]
         root=QWidget();self.setCentralWidget(root);layout=QVBoxLayout(root)
+        brand=QLabel('AI CAMERA  /  MULTI-CAMERA WORKSPACE');brand.setObjectName('brand');layout.addWidget(brand)
         layout.addWidget(SystemMonitor())
         bar=QHBoxLayout();layout.addLayout(bar)
         self.summary=QLabel('Offline');bar.addWidget(self.summary)

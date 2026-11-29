@@ -10,7 +10,7 @@ from PySide6.QtCore import QThread, Signal, Qt, QTimer
 from PySide6.QtGui import QImage, QPixmap
 from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QLabel, QPushButton,
     QHBoxLayout, QVBoxLayout, QGridLayout, QComboBox, QSpinBox, QDoubleSpinBox,
-    QCheckBox, QLineEdit, QFileDialog, QMessageBox, QGroupBox, QScrollArea, QTableWidget, QTableWidgetItem, QHeaderView, QProgressBar)
+    QCheckBox, QLineEdit, QFileDialog, QMessageBox, QGroupBox, QScrollArea, QTableWidget, QTableWidgetItem, QHeaderView, QProgressBar, QStackedWidget, QSplitter, QSizePolicy)
 from camera import open_camera, scan_cameras
 from detector import Detector
 from movement import Movement
@@ -23,17 +23,34 @@ from face_analysis import FaceAnalysis, FaceTracks, mask_faces
 from face_quality import quality
 
 STYLE = '''
-QWidget {background:#0c111b;color:#e5ebf5;font:13px 'Segoe UI';}
-QMainWindow {background:#0c111b;}
-QGroupBox {border:1px solid #273244;border-radius:9px;margin-top:14px;padding:12px;font-weight:600;}
-QGroupBox::title {subcontrol-origin:margin;left:10px;padding:0 5px;}
-QPushButton {background:#233247;border:1px solid #34445b;border-radius:7px;padding:8px 13px;font-weight:600;}
-QPushButton:hover {background:#30435d;}
-QPushButton:disabled {color:#748095;background:#182232;}
-QPushButton#start {background:#155e48;border-color:#238564;}
-QPushButton#stop {background:#6a2934;border-color:#9b3846;}
-QLineEdit,QComboBox,QSpinBox,QDoubleSpinBox {background:#141d2d;border:1px solid #34445b;border-radius:6px;padding:6px;}
-QLabel#metric {background:#162133;border:1px solid #2b3a52;border-radius:8px;padding:10px;font-weight:600;}
+QWidget {background:#0b111b;color:#e5ebf5;font:13px 'Segoe UI';}
+QMainWindow {background:#0b111b;}
+QGroupBox {border:1px solid #26364a;border-radius:8px;margin-top:16px;padding:12px;font-weight:600;}
+QGroupBox::title {subcontrol-origin:margin;left:10px;padding:0 5px;color:#8fb9dc;}
+QPushButton {background:#1b2a3d;border:1px solid #30445b;border-radius:6px;padding:8px 12px;font-weight:600;}
+QPushButton:hover {background:#29425b;border-color:#4d7ca0;}
+QPushButton:disabled {color:#718096;background:#131d2b;}
+QPushButton#start {background:#12664e;border-color:#22936f;}
+QPushButton#stop {background:#702d3b;border-color:#a34a58;}
+QPushButton#nav {text-align:left;padding:10px 12px;background:transparent;border:1px solid transparent;color:#a8bbce;}
+QPushButton#nav:checked {background:#19354d;border-color:#315c7b;color:#8bd5ff;}
+QPushButton#nav:hover {background:#1b2a3d;}
+QLineEdit,QComboBox,QSpinBox,QDoubleSpinBox {background:#121e2e;border:1px solid #30445b;border-radius:5px;padding:6px;}
+QLabel#metric {background:#142235;border:1px solid #293c53;border-radius:8px;padding:10px;font-weight:600;color:#c8e5fa;}
+QLabel#brand {font-size:19px;font-weight:800;color:#75d5fa;padding:8px;}
+QLabel#muted {color:#8196ad;font-size:11px;padding:4px;}
+QTableWidget,QPlainTextEdit,QListWidget {background:#101b29;alternate-background-color:#152337;border:1px solid #293c53;gridline-color:#26364a;selection-background-color:#254d6a;}
+QHeaderView::section {background:#1b2b40;color:#b9cde1;padding:7px;border:0;border-bottom:1px solid #30445b;}
+QScrollArea {border:0;}
+QScrollBar:vertical {background:#101b29;width:9px;}
+QScrollBar::handle:vertical {background:#344b62;border-radius:4px;min-height:24px;}
+QScrollBar::add-line:vertical,QScrollBar::sub-line:vertical {height:0;}
+QTabWidget::pane {border:1px solid #293c53;}
+QTabBar::tab {background:#142235;padding:9px 13px;color:#9db1c6;}
+QTabBar::tab:selected {background:#25425c;color:#e5ebf5;}
+QProgressBar {border:1px solid #30445b;border-radius:5px;text-align:center;}
+QProgressBar::chunk {background:#2797b8;}
+QSplitter::handle {background:#26364a;width:5px;}
 '''
 
 
@@ -257,9 +274,12 @@ class MainWindow(QMainWindow):
         self.setCentralWidget(root)
         layout = QHBoxLayout(root)
         layout.setSpacing(12)
-        left = QVBoxLayout()
-        layout.addLayout(left,3)
-        header = QLabel('AI CAMERA  /  LIVE OBJECT TRACKING')
+        nav=QWidget();nav.setFixedWidth(150);nav_layout=QVBoxLayout(nav);nav_layout.setContentsMargins(0,0,0,0);layout.addWidget(nav)
+        brand=QLabel('AI CAMERA');brand.setObjectName('brand');nav_layout.addWidget(brand)
+        version=QLabel('WORKSPACE  /  0.9.0');version.setObjectName('muted');nav_layout.addWidget(version)
+        splitter=QSplitter(Qt.Orientation.Horizontal);layout.addWidget(splitter,1)
+        center=QWidget();left=QVBoxLayout(center);left.setContentsMargins(0,0,0,0);splitter.addWidget(center)
+        header = QLabel('LIVE WORKSPACE  /  OBJECT TRACKING')
         header.setStyleSheet('font-size:20px;font-weight:800;color:#6ee7c0;padding:7px;')
         left.addWidget(header)
         left.addWidget(SystemMonitor())
@@ -270,7 +290,8 @@ class MainWindow(QMainWindow):
         self.video.mousePressEvent=self.pick_point
         self.pick_points=[];self.pick_mode=None
         self.video.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.video.setMinimumSize(500,330)
+        self.video.setMinimumSize(320,240)
+        self.video.setSizePolicy(QSizePolicy.Policy.Ignored,QSizePolicy.Policy.Expanding)
         self.video.setStyleSheet('background:#050910;border:1px solid #273244;border-radius:11px;color:#718198;font-size:16px;')
         left.addWidget(self.video,1)
         metrics = QGridLayout()
@@ -296,11 +317,19 @@ class MainWindow(QMainWindow):
         self.message = QLabel('Ready — recordings and event logging are disabled by default.')
         self.message.setWordWrap(True)
         left.addWidget(self.message)
-        panel = QWidget()
-        panel.setMaximumWidth(370)
-        right = QVBoxLayout(panel)
-        scroll = QScrollArea();scroll.setWidgetResizable(True);scroll.setWidget(panel);scroll.setMaximumWidth(390)
-        layout.addWidget(scroll,1)
+        panel=QWidget();right=QVBoxLayout(panel);right.setContentsMargins(4,0,4,0)
+        panel_title=QLabel('CAMERA SETTINGS');panel_title.setObjectName('brand');right.addWidget(panel_title)
+        pages=QStackedWidget();right.addWidget(pages,1)
+        splitter.addWidget(panel);splitter.setStretchFactor(0,3);splitter.setStretchFactor(1,1);splitter.setSizes([850,340])
+        panel.setMinimumWidth(280)
+        nav_buttons=[]
+        def select_page(index):
+            pages.setCurrentIndex(index);panel.show()
+            for i,b in enumerate(nav_buttons):b.setChecked(i==index)
+        def add_page(title,widget):
+            page=QWidget();column=QVBoxLayout(page);column.setContentsMargins(0,0,0,0);column.addWidget(widget);column.addStretch()
+            scroll=QScrollArea();scroll.setWidgetResizable(True);scroll.setWidget(page);index=pages.addWidget(scroll)
+            b=QPushButton(title);b.setObjectName('nav');b.setCheckable(True);b.clicked.connect(lambda checked=False,i=index:select_page(i));nav_buttons.append(b);nav_layout.addWidget(b)
         group = QGroupBox('CAMERA & SOURCE')
         grid = QGridLayout(group)
         self.source = QComboBox();self.source.setEditable(True)
@@ -332,7 +361,7 @@ class MainWindow(QMainWindow):
         grid.addWidget(QLabel('Rotation (degrees)'),12,0);grid.addWidget(self.rotation,12,1)
         self.mode.currentTextChanged.connect(self.mode_changed)
         self.mode_changed()
-        right.addWidget(group)
+        add_page('Camera / Video',group)
         detection = QGroupBox('DETECTION SETTINGS')
         form = QGridLayout(detection)
         self.confidence=QDoubleSpinBox();self.confidence.setRange(0.1,0.95);self.confidence.setSingleStep(0.05);self.confidence.setDecimals(2);self.confidence.setValue(self.config.confidence)
@@ -365,7 +394,7 @@ class MainWindow(QMainWindow):
         form.addWidget(QLabel('Box colour'),11,0);form.addWidget(self.palette,11,1)
         self.ai_enabled=QCheckBox('AI detection');self.ai_enabled.setChecked(self.config.ai_enabled);form.addWidget(self.ai_enabled,12,0,1,2)
         for signal in (self.flip.currentTextChanged,self.rotation.currentTextChanged,self.ai_enabled.toggled,self.logs.toggled):signal.connect(self.live_settings)
-        right.addWidget(detection)
+        add_page('Detection',detection)
         face=QGroupBox('Face Analysis');face_layout=QVBoxLayout(face)
         self.face_enabled=QCheckBox('Enable face detection');self.face_enabled.setChecked(self.config.face_enabled);face_layout.addWidget(self.face_enabled)
         self.face_confidence=QDoubleSpinBox();self.face_confidence.setRange(.30,.95);self.face_confidence.setSingleStep(.05);self.face_confidence.setValue(self.config.face_confidence);face_layout.addWidget(QLabel('Face confidence'));face_layout.addWidget(self.face_confidence)
@@ -388,7 +417,7 @@ class MainWindow(QMainWindow):
         for signal in (self.face_quality.toggled,self.face_resolution.currentTextChanged,self.face_interval.currentTextChanged):signal.connect(self.face_settings)
         self.face_status=QLabel('Faces: off');self.face_status.setWordWrap(True);face_layout.addWidget(self.face_status)
         for signal in (self.face_enabled.toggled,self.face_confidence.valueChanged,self.face_landmarks.toggled):signal.connect(self.face_settings)
-        right.addWidget(face)
+        add_page('Face analysis',face)
         geo=QGroupBox('SPATIAL ANALYTICS');g=QVBoxLayout(geo)
         self.geo_mode=QComboBox();self.geo_mode.addItems(['Calibration','Crossing line','Detection zone']);g.addWidget(self.geo_mode)
         self.real_width=QDoubleSpinBox();self.real_width.setRange(0.1,1000);self.real_width.setValue(2);self.real_width.setSuffix(' m width');g.addWidget(self.real_width)
@@ -396,8 +425,10 @@ class MainWindow(QMainWindow):
         self.units=QComboBox();self.units.addItems(['mph','km/h','m/s']);self.units.currentTextChanged.connect(self.change_units);g.addWidget(self.units)
         pick=QPushButton('Draw / calibrate on feed');pick.clicked.connect(self.begin_pick);g.addWidget(pick)
         clear_geo=QPushButton('Clear spatial analytics');clear_geo.clicked.connect(self.clear_geo);g.addWidget(clear_geo)
-        right.addWidget(geo)
-        self.alert_panel=AlertPanel(lambda:self.worker);right.addWidget(self.alert_panel)
+        add_page('Spatial analytics',geo)
+        self.alert_panel=AlertPanel(lambda:self.worker);nav_layout.addWidget(self.alert_panel)
+        perf_nav=QPushButton('Performance');perf_nav.setObjectName('nav');perf_nav.clicked.connect(self.performance.open);nav_layout.addWidget(perf_nav)
+        hide=QPushButton('Toggle settings');hide.setObjectName('nav');hide.clicked.connect(lambda:panel.setVisible(not panel.isVisible()));nav_layout.addWidget(hide)
         clear=QPushButton('Clear focus');clear.clicked.connect(self.clear_focus);right.addWidget(clear)
         full=QPushButton('Toggle fullscreen');full.clicked.connect(self.toggle_fullscreen);right.addWidget(full)
         self.start=QPushButton('START TRACKING');self.start.setObjectName('start');self.start.clicked.connect(self.start_worker)
@@ -406,9 +437,14 @@ class MainWindow(QMainWindow):
         self.snapshot=QPushButton('Save screenshot');self.snapshot.clicked.connect(self.save_snapshot)
         self.record=QPushButton('Start recording');self.record.setEnabled(False);self.record.clicked.connect(self.toggle_record)
         self.export=QPushButton('Export CSV');self.export.clicked.connect(self.export_csv)
-        for item in (self.start,self.pause,self.stop,self.snapshot,self.record,self.export):right.addWidget(item)
-        multi=QPushButton('Open multi-camera workspace');multi.clicked.connect(self.open_multi);right.addWidget(multi)
-        right.addStretch()
+        controls=QHBoxLayout()
+        for item in (self.start,self.pause,self.stop):controls.addWidget(item)
+        left.addLayout(controls)
+        actions=QHBoxLayout()
+        for item in (self.snapshot,self.record,self.export):actions.addWidget(item)
+        left.addLayout(actions)
+        multi=QPushButton('Multi-camera');multi.setObjectName('nav');multi.clicked.connect(self.open_multi);nav_layout.addWidget(multi)
+        nav_layout.addStretch();select_page(0)
 
     def open_multi(self):
         from multicam import MultiWindow

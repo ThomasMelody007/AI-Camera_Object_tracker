@@ -1,3 +1,8 @@
+## [0.9.0] - 2026-11-29
+- Replace long single-camera settings scroll with four dedicated navigation pages.
+- Resizable/collapsible settings panel, persistent capture controls and unified dark styling across both workspaces.
+- Existing separate multi-camera window retained; Windows runtime testing pending.
+
 ## [0.8.1] - 2026-11-29
 - Expand from 1 to 8 simultaneous alert rules per feed (8x rule capacity), severity, sound, dashboard and multi-camera profile persistence.
 - Optional annotated screenshots and post-trigger clips; media off by default.
