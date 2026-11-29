@@ -1,5 +1,7 @@
 ## [0.7.2.1] - 2026-11-29
 - Reduce Gaussian blur computation using bounded-resolution face regions.
+- Example: a 400 x 400 face region previously blurred 160,000 pixels; the optimised 64 x 64 region blurs 4,096 pixels (97.44% fewer, approximately 39.06 times fewer pixels).
+- This measures pixels entering Gaussian blur, not overall processing time or measured FPS improvement; actual savings depend on mask dimensions.
 
 ## [0.7.2] - 2026-11-29
 - Live face privacy modes, strength and coverage, annotated output masking and detector-error blackout.
