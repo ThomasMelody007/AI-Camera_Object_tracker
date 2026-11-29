@@ -1,16 +1,20 @@
 """Independent camera workspaces with local profiles."""
 import json
 from pathlib import Path
-from PySide6.QtCore import Qt,QTimer
-from PySide6.QtWidgets import QMainWindow,QWidget,QGridLayout,QVBoxLayout,QHBoxLayout,QPushButton,QLabel,QLineEdit,QComboBox,QCheckBox,QFileDialog
+from PySide6.QtCore import Qt,QTimer,Signal
+from PySide6.QtWidgets import QMainWindow,QWidget,QGridLayout,QVBoxLayout,QHBoxLayout,QPushButton,QLabel,QLineEdit,QComboBox,QCheckBox,QFileDialog,QDialog,QFormLayout,QSpinBox,QDoubleSpinBox,QDialogButtonBox
 from interface import CameraWorker,STYLE
 from settings import Settings
 
 PROFILE=Path.home()/'.ai_camera_tracker'/'cameras.json'
 
 class Tile(QWidget):
+    enlarge=Signal(int)
     def __init__(self,index,profile):
         super().__init__()
+        self.index=index
+        self.options=dict(flip='Off',rotation='0',resolution='1280x720',fps=30,confidence=0.35,category='All',palette='Default',trails=True,labels=True,ai_enabled=True,zoom='1x')
+        self.options.update({k:v for k,v in profile.get('options',{}).items() if k in self.options} if isinstance(profile.get('options'),dict) else {})
         self.worker=None;self.image=None;self.count=0;self.wanted=False
         self.setStyleSheet(STYLE)
         layout=QVBoxLayout(self)
@@ -22,6 +26,7 @@ class Tile(QWidget):
         self.retry=QCheckBox('Reconnect network stream');self.retry.setChecked(profile.get('retry',False))
         for w in (self.name,self.source,self.preset,self.heat,self.retry):layout.addWidget(w)
         self.feed=QLabel('Offline');self.feed.setAlignment(Qt.AlignmentFlag.AlignCenter);self.feed.setMinimumSize(160,100);layout.addWidget(self.feed,1)
+        self.feed.mouseDoubleClickEvent=lambda event:self.enlarge.emit(self.index)
         self.status=QLabel('Offline');layout.addWidget(self.status)
         row=QHBoxLayout();layout.addLayout(row)
         self.go=QPushButton('Start');self.go.clicked.connect(self.start)
@@ -29,10 +34,31 @@ class Tile(QWidget):
         self.stop=QPushButton('Stop');self.stop.clicked.connect(self.stop_feed)
         self.record=QPushButton('Record');self.record.clicked.connect(self.toggle_record)
         for w in (self.go,self.pause,self.stop,self.record):row.addWidget(w)
+        extras=QHBoxLayout();layout.addLayout(extras)
+        self.settings_button=QPushButton('Settings');self.settings_button.clicked.connect(self.edit_settings);extras.addWidget(self.settings_button)
+        snap=QPushButton('Screenshot');snap.clicked.connect(self.snapshot);extras.addWidget(snap)
+        expand=QPushButton('Enlarge');expand.clicked.connect(lambda:self.enlarge.emit(self.index));extras.addWidget(expand)
         self.timer=QTimer(self);self.timer.setSingleShot(True);self.timer.timeout.connect(self.start)
         self.controls(False)
     def profile(self):
-        return dict(name=self.name.text(),source=self.source.text(),preset=self.preset.currentText(),heat=self.heat.isChecked(),retry=self.retry.isChecked())
+        return dict(name=self.name.text(),source=self.source.text(),preset=self.preset.currentText(),heat=self.heat.isChecked(),retry=self.retry.isChecked(),options=dict(self.options))
+    def edit_settings(self):
+        dialog=QDialog(self);dialog.setWindowTitle('Camera settings — stop and restart to apply');form=QFormLayout(dialog)
+        fields={}
+        for key,label,values in [('flip','Flip',['Off','Horizontal','Vertical','Both']),('rotation','Rotation (degrees)',['0','90','180','270']),('resolution','Requested resolution',['640x480','1280x720','1920x1080']),('category','Object filter',['All','People','Vehicles','Animals']),('palette','Box colour',['Default','Cyan','Green','Magenta']),('zoom','Display zoom',['1x','1.5x','2x','3x'])]:
+            w=QComboBox();w.addItems(values);w.setCurrentText(str(self.options[key]));fields[key]=w;form.addRow(label,w)
+        fps=QSpinBox();fps.setRange(5,120);fps.setValue(int(self.options['fps']));form.addRow('Requested FPS',fps)
+        conf=QDoubleSpinBox();conf.setRange(0.1,0.95);conf.setSingleStep(0.05);conf.setValue(float(self.options['confidence']));form.addRow('Confidence',conf)
+        checks={}
+        for key,label in [('trails','Movement trails'),('labels','Labels'),('ai_enabled','AI detection')]:
+            w=QCheckBox();w.setChecked(bool(self.options[key]));checks[key]=w;form.addRow(label,w)
+        buttons=QDialogButtonBox(QDialogButtonBox.StandardButton.Ok|QDialogButtonBox.StandardButton.Cancel);buttons.accepted.connect(dialog.accept);buttons.rejected.connect(dialog.reject);form.addRow(buttons)
+        if dialog.exec():
+            self.options.update({k:w.currentText() for k,w in fields.items()});self.options.update({k:w.isChecked() for k,w in checks.items()});self.options.update(fps=fps.value(),confidence=conf.value());self.rescale()
+    def snapshot(self):
+        if self.image is None:return
+        path,_=QFileDialog.getSaveFileName(self,'Save screenshot','camera.png','PNG (*.png)')
+        if path:self.status.setText('Screenshot saved' if self.image.save(path) else 'Screenshot failed')
     def controls(self,active):
         self.go.setEnabled(not active);self.source.setEnabled(not active);self.preset.setEnabled(not active)
         for w in (self.pause,self.stop,self.record):w.setEnabled(active)
@@ -40,6 +66,9 @@ class Tile(QWidget):
         if self.worker and self.worker.isRunning():return
         self.timer.stop();self.wanted=True
         cfg=Settings.load();cfg.source=self.source.text().strip();cfg.focus_id=None;cfg.category='All';cfg.heatmap=self.heat.isChecked()
+        cfg.width,cfg.height=map(int,self.options['resolution'].split('x'))
+        cfg.camera_fps=self.options['fps'];cfg.log_events=False
+        for key in ('flip','rotation','confidence','category','palette','trails','labels','ai_enabled'):setattr(cfg,key,self.options[key])
         cfg.imgsz,cfg.process_every={'Lightweight':(320,3),'Balanced':(416,1),'High accuracy':(640,1)}[self.preset.currentText()]
         self.worker=CameraWorker(cfg)
         self.worker.frame_ready.connect(self.render)
@@ -54,7 +83,9 @@ class Tile(QWidget):
     def rescale(self):
         if self.image is not None:
             from PySide6.QtGui import QPixmap
-            self.feed.setPixmap(QPixmap.fromImage(self.image).scaled(self.feed.size(),Qt.AspectRatioMode.KeepAspectRatio,Qt.TransformationMode.SmoothTransformation))
+            zoom=float(self.options['zoom'].rstrip('x'));w=self.image.width();h=self.image.height();cw=max(1,int(w/zoom));ch=max(1,int(h/zoom))
+            cropped=self.image.copy((w-cw)//2,(h-ch)//2,cw,ch)
+            self.feed.setPixmap(QPixmap.fromImage(cropped).scaled(self.feed.size(),Qt.AspectRatioMode.KeepAspectRatio,Qt.TransformationMode.SmoothTransformation))
     def resizeEvent(self,event):
         super().resizeEvent(event);self.rescale()
     def toggle_pause(self):
@@ -91,10 +122,12 @@ class MultiWindow(QMainWindow):
         self.summary=QLabel('Offline');bar.addWidget(self.summary)
         self.view=QComboBox();self.view.addItems(['Quad','Dual','Camera 1','Camera 2','Camera 3','Camera 4']);bar.addWidget(self.view)
         save=QPushButton('Save profiles');save.clicked.connect(self.save);bar.addWidget(save)
+        start=QPushButton('Start visible');start.clicked.connect(self.start_visible);bar.addWidget(start)
         stop=QPushButton('Stop all');stop.clicked.connect(self.stop_all);bar.addWidget(stop)
         full=QPushButton('Fullscreen');full.clicked.connect(lambda:self.showNormal() if self.isFullScreen() else self.showFullScreen());bar.addWidget(full)
         self.grid=QGridLayout();layout.addLayout(self.grid,1)
         self.tiles=[Tile(i,profiles[i] if i<len(profiles) and isinstance(profiles[i],dict) else {}) for i in range(4)]
+        for tile in self.tiles:tile.enlarge.connect(self.enlarge_tile)
         self.view.currentTextChanged.connect(self.layout_tiles);self.layout_tiles()
         self.clock=QTimer(self);self.clock.timeout.connect(self.refresh);self.clock.start(500)
     def layout_tiles(self,*args):
@@ -103,6 +136,12 @@ class MultiWindow(QMainWindow):
         for tile in self.tiles:self.grid.removeWidget(tile);tile.hide()
         for j,i in enumerate(indices):
             self.grid.addWidget(self.tiles[i],j//2,j%2);self.tiles[i].show()
+    def enlarge_tile(self,index):
+        target=f'Camera {index+1}'
+        self.view.setCurrentText('Quad' if self.view.currentText()==target else target)
+    def start_visible(self):
+        for tile in self.tiles:
+            if tile.isVisible() and tile.source.text().strip():tile.start()
     def refresh(self):
         active=sum(bool(t.worker and t.worker.isRunning()) for t in self.tiles)
         self.summary.setText(f'Running workers: {active} | Visible detections: {sum(t.count for t in self.tiles)} (not deduplicated)')

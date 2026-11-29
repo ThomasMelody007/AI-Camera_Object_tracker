@@ -61,7 +61,7 @@ class CameraWorker(QThread):
         capture = None
         try:
             self.status.emit('Loading model; the first run may download weights...')
-            detector = Detector(self.config.model, self.config.device)
+            detector = Detector(self.config.model, self.config.device) if self.config.ai_enabled else None
             self.status.emit('Opening camera...')
             if self.video_path:
                 capture = cv2.VideoCapture(self.video_path)
@@ -101,10 +101,12 @@ class CameraWorker(QThread):
                 flip_code = {'Horizontal': 1, 'Vertical': 0, 'Both': -1}.get(self.config.flip)
                 if flip_code is not None:
                     frame = cv2.flip(frame, flip_code)
+                rotation = {'90':cv2.ROTATE_90_CLOCKWISE,'180':cv2.ROTATE_180,'270':cv2.ROTATE_90_COUNTERCLOCKWISE}.get(self.config.rotation)
+                if rotation is not None:frame=cv2.rotate(frame,rotation)
                 i += 1
                 video_time = (i-1)/source_fps if self.video_path else None
                 if i == 1 or i % self.config.process_every == 0:
-                    detections = detector.track(frame, self.config.confidence, self.config.imgsz)
+                    detections = detector.track(frame, self.config.confidence, self.config.imgsz) if detector else []
                     expired = motion.update(detections, now=video_time)
                     analytics.update(detections, video_time if video_time is not None else tick, frame.shape, self.analytics_spec)
                     moving = sum(o['direction'] != 'Stationary' for o in detections)

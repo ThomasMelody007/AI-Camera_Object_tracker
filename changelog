@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.6.1] - 2026-11-29
+### Added
+- Per-camera orientation, capture and detection settings, AI-off mode, display zoom, screenshots, enlarge and start-visible controls; profile persistence.
+### Notes
+- Capture/inference settings apply on restart; zoom is display-only. Spatial controls and system monitoring deferred. Runtime testing pending.
+
 ## [0.6.0] - 2026-11-29
 ### Added
 - Separate four-feed workspace, single/dual/quad layouts, independent workers, presets, heatmaps, recording and local profiles.

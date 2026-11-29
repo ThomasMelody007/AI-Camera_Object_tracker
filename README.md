@@ -2,9 +2,12 @@
 
 A Windows-first, Python desktop application for **real-time AI object detection and multi-object tracking** using Ultralytics YOLO, ByteTrack, OpenCV, and PySide6. The application displays object classes, confidences, persistent (best-effort) tracking IDs, trails, directions, and visible durations.
 
-> **Current status:** v0.6.0 multi-camera workspace. New multi-camera code has not been runtime tested, but Windows webcam, GUI, and real-model end-to-end testing must be completed on a user's device. Do not treat it as production-validated software yet.
+> **Current status:** v0.6.1 multi-camera workspace. New multi-camera code has not been runtime tested, but Windows webcam, GUI, and real-model end-to-end testing must be completed on a user's device. Do not treat it as production-validated software yet.
 
-## Features in v0.6.0
+## Features in v0.6.1
+
+- Each multi-camera tile has Settings: flip, rotation, requested resolution/FPS, confidence, category, palette, trails, labels, AI enable and display-only centre zoom. Stop and restart the feed to apply capture/inference settings. AI-off skips model loading. Network cameras may ignore requested capture settings.
+- Screenshot saves full annotated frame; double-click or Enlarge switches to individual view; Start visible starts nonempty visible sources. Save profiles persists these options. Spatial calibration, zones and system CPU/RAM monitoring remain deferred.
 
 - Open multi-camera workspace from the main settings panel. Four independent live camera workers, single/dual/quad views, independent start/pause/stop, presets, heatmaps and recording. Hidden feeds continue running; stop unused feeds to save resources.
 - Save profiles locally (names, URLs, presets, heatmap and retry preferences). URLs are stored in plaintext; avoid embedded credentials. Calibration and zones remain in the single-camera workspace and are not persisted.
