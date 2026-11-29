@@ -5,7 +5,9 @@ from __future__ import annotations
 class Detector:
     def __init__(self, model_path='yolo26n.pt', device='cpu'):
         from ultralytics import YOLO
-        self.model = YOLO(model_path)
+        from bundled_models import bundled_model
+        packaged = bundled_model('yolo26n.pt') if model_path == 'yolo26n.pt' else None
+        self.model = YOLO(str(packaged) if packaged else model_path)
         self.device = device
         self.names = self.model.names
 

@@ -18,7 +18,16 @@ def main():
     with open(home/'crash.log','a',encoding='utf8') as crash:
         faulthandler.enable(file=crash)
         try:
-            logging.info('AI Camera Object Tracker 1.0.0 starting')
+            logging.info('AI Camera Object Tracker 1.0.0.1 starting')
+            if '--model-test' in sys.argv:
+                import numpy as np
+                from detector import Detector
+                from face_analysis import FaceAnalysis
+                frame=np.zeros((320,320,3),dtype=np.uint8)
+                Detector().track(frame,.35,320)
+                FaceAnalysis().detect(frame,.75)
+                logging.info('Packaged model inference checks passed')
+                return 0
             from interface import launch
             return launch()
         except Exception:

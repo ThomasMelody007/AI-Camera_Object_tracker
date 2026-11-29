@@ -29,6 +29,12 @@ jobs:
           $p = Start-Process -FilePath "dist/AI Camera Object Tracker/AI Camera Object Tracker.exe" -ArgumentList "--smoke-test" -PassThru
           if (!$p.WaitForExit(120000)) { $p.Kill(); throw "Startup timed out" }
           if ($p.ExitCode -ne 0) { throw "Startup failed: $($p.ExitCode)" }
+      - name: Packaged AI inference test
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath "dist/AI Camera Object Tracker/AI Camera Object Tracker.exe" -ArgumentList "--model-test" -PassThru
+          if (!$p.WaitForExit(180000)) { $p.Kill(); throw "Model test timed out" }
+          if ($p.ExitCode -ne 0) { Get-Content "$env:USERPROFILE/.ai_camera_tracker/application.log"; throw "Model test failed" }
       - name: Build installer
         shell: pwsh
         run: |
@@ -38,6 +44,6 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@v4
         with:
-          name: AI-Camera-Object-Tracker-1.0.0-Windows
+          name: AI-Camera-Object-Tracker-1.0.0.1-Windows
           path: installer-output/*.exe
           if-no-files-found: error

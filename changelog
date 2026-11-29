@@ -1,3 +1,9 @@
+## [1.0.0.1] - 2026-11-29
+- Fix first-camera startup model download failure (HTTP 416) by bundling YOLO26n and YuNet.
+- Download and validate both models at build time; test packaged inference before installer creation.
+- Two runtime model downloads removed for the default Windows configuration. No measured FPS change claimed.
+- Existing UI, settings and source launch retained. Build and real camera verification pending.
+
 ## [1.0.0] - 2026-11-29
 - Add Windows executable build, per-user installer, icon, shortcuts, startup splash and rotating startup logs.
 - CPU-first packaging; CUDA remains available through source installation. Existing camera functionality retained.

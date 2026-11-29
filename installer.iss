@@ -1,12 +1,12 @@
 [Setup]
 AppId=AI-Camera-Object-Tracker
 AppName=AI Camera Object Tracker
-AppVersion=1.0.0
+AppVersion=1.0.0.1
 DefaultDirName={localappdata}\Programs\AI Camera Object Tracker
 DefaultGroupName=AI Camera Object Tracker
 PrivilegesRequired=lowest
 OutputDir=installer-output
-OutputBaseFilename=AI-Camera-Object-Tracker-1.0.0-Setup
+OutputBaseFilename=AI-Camera-Object-Tracker-1.0.0.1-Setup
 SetupIconFile=app.ico
 Compression=lzma2
 SolidCompression=yes

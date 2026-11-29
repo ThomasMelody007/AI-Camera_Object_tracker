@@ -12,6 +12,11 @@ URL='https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models/fac
 
 class FaceAnalysis:
     def __init__(self):
+        from bundled_models import bundled_model
+        packaged=bundled_model(MODEL.name)
+        if packaged is not None:
+            self.detector=cv2.FaceDetectorYN.create(str(packaged),'',(320,320))
+            return
         with MODEL_LOCK:
             if not MODEL.is_file():
                 MODEL.parent.mkdir(parents=True,exist_ok=True)

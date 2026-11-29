@@ -654,7 +654,7 @@ def launch():
     app=QApplication.instance() or QApplication([])
     from PySide6.QtGui import QColor, QPainter, QFont
     pix=QPixmap(560,260);pix.fill(QColor('#0c111b'))
-    painter=QPainter(pix);painter.setPen(QColor('#6ee7c0'));painter.setFont(QFont('Segoe UI',22));painter.drawText(pix.rect().adjusted(28,20,-28,-80),Qt.AlignmentFlag.AlignCenter,'AI CAMERA');painter.setPen(QColor('#e5ebf5'));painter.setFont(QFont('Segoe UI',12));painter.drawText(pix.rect().adjusted(20,120,-20,-20),Qt.AlignmentFlag.AlignCenter,'Object Tracker  |  v1.0.0');painter.end()
+    painter=QPainter(pix);painter.setPen(QColor('#6ee7c0'));painter.setFont(QFont('Segoe UI',22));painter.drawText(pix.rect().adjusted(28,20,-28,-80),Qt.AlignmentFlag.AlignCenter,'AI CAMERA');painter.setPen(QColor('#e5ebf5'));painter.setFont(QFont('Segoe UI',12));painter.drawText(pix.rect().adjusted(20,120,-20,-20),Qt.AlignmentFlag.AlignCenter,'Object Tracker  |  v1.0.0.1');painter.end()
     splash=QSplashScreen(pix);splash.show();splash.showMessage('Initialising workspace...',Qt.AlignmentFlag.AlignBottom|Qt.AlignmentFlag.AlignHCenter,QColor('#e5ebf5'));app.processEvents()
     window=MainWindow();window.show();splash.finish(window)
     if '--smoke-test' in __import__('sys').argv:QTimer.singleShot(1500,app.quit)
