@@ -25,7 +25,10 @@ def main():
                 from detector import Detector
                 from face_analysis import FaceAnalysis
                 frame=np.zeros((320,320,3),dtype=np.uint8)
-                logging.info('Model test: loading YOLO')
+                import torch, torchvision
+                logging.info('Torch %s / torchvision %s',torch.__version__,torchvision.__version__)
+                assert torchvision.ops.nms(torch.tensor([[0.,0.,10.,10.],[1.,1.,9.,9.]]),torch.tensor([.9,.8]),.5).tolist()==[0]
+                logging.info('Model test: native NMS passed; loading YOLO')
                 Detector().track(frame,.35,320)
                 logging.info('Model test: YOLO passed; loading YuNet')
                 FaceAnalysis().detect(frame,.75)

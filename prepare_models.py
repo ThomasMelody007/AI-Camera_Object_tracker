@@ -6,6 +6,10 @@ import zipfile
 import cv2
 import numpy as np
 from ultralytics import YOLO
+import torch
+import torchvision
+print('Torch:',torch.__version__,'Torchvision:',torchvision.__version__)
+assert torchvision.ops.nms(torch.tensor([[0.,0.,10.,10.],[1.,1.,9.,9.]]),torch.tensor([.9,.8]),.5).tolist()==[0]
 
 root=Path('models')
 root.mkdir(exist_ok=True)
