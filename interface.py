@@ -32,7 +32,7 @@ QPushButton:hover {background:#30435d;}
 QPushButton:disabled {color:#748095;background:#182232;}
 QPushButton#start {background:#155e48;border-color:#238564;}
 QPushButton#stop {background:#6a2934;border-color:#9b3846;}
-QLineEdit,QComboBox,QSpinBox,QDoubleSpinBox {background:#141d2d;border:1px solid #34445b;border-radius:6px;padding:6px;}
+QLineEdit,QComboBox,QSpinBox,QDoubleSpinBox {background:#141d2d;border:1px solid #34445b;border-radius:6px;padding:4px 6px;min-height:22px;}
 QLabel#metric {background:#162133;border:1px solid #2b3a52;border-radius:8px;padding:10px;font-weight:600;}
 '''
 

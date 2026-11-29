@@ -138,3 +138,6 @@ Restores the v0.8.1 interface and styling at user request. The multi-camera work
 
 ### v0.9.0.2 — Multi-camera resize fix
 Camera name, source and preset controls retain their preferred height. Feed pixmaps no longer dictate tile size; the workspace scrolls if controls cannot fit vertically. Original styling retained.
+
+### v0.9.0.3 — Input text clipping fix
+Reserve a minimum 22 logical pixel content height for input controls and reduce vertical padding from 6 to 4 pixels to accommodate font descenders. Existing colours and layout retained.

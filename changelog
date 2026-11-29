@@ -1,3 +1,7 @@
+## [0.9.0.3] - 2026-11-29
+- Target clipped letter descenders in input fields and dropdowns: minimum content height 22px, vertical padding 6px to 4px.
+- Windows rendering verification pending.
+
 ## [0.9.0.2] - 2026-11-29
 - Protect multi-camera input heights during resize/maximize; decouple preview pixmap size from layout and allow workspace scrolling.
 - Windows maximize behavior requires user verification.
