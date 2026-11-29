@@ -1,3 +1,6 @@
+## [Startup preview 0.1] - 2026-11-29
+- Independent ARGUS Intelligence to ASCII rocket, launch, particle burst and ARGUS Vision reveal concept. 1,400 projected character samples; 16 ms repaint target, not measured FPS. No integration with production startup.
+
 ## [1.0.0.1] - 2026-11-29
 - Fix missing torchvision native NMS operator: pin matching CPU Torch 2.9.1 / Torchvision 0.24.1, explicitly collect native extensions and DLLs, and test NMS before and after packaging.
 - Build retry: automated tests exit without modal error dialogs, log model loading stages, allow five minutes for inference and upload diagnostic logs.
