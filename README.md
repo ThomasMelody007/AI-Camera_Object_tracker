@@ -114,3 +114,6 @@ Open Performance & history (single camera) or History (each multi-camera tile). 
 
 ### v0.7.0 — Face Analysis & Privacy
 Single-camera live and imported video face detection using OpenCV YuNet. Enable Face Analysis, adjust confidence and optionally show five landmarks. Model downloads on first enable and is cached locally. Disable/re-enable to retry errors. No identity matching, face IDs, anonymisation or multi-camera face controls yet. Recorded annotated footage is not anonymised.
+
+### v0.7.1 — Face Tracking & Statistics
+Temporary geometric face IDs, trails, selectable focus, current/peak counts and total tracks. Visible span is elapsed time since first observation including brief gaps (up to 0.8 seconds). IDs can switch when faces overlap or re-enter; total tracks is not a count of distinct individuals. Single-camera and imported video only. No identity matching or face crops stored.

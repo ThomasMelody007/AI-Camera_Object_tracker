@@ -24,6 +24,9 @@ class Settings:
     face_enabled: bool = False
     face_confidence: float = 0.75
     face_landmarks: bool = False
+    face_ids: bool = True
+    face_trails: bool = False
+    face_focus: int | None = None
     heatmap: bool = False
     palette: str = 'Default'
     category: str = 'All'

@@ -18,7 +18,7 @@ from tracker import annotate, VEHICLES
 from event_log import EventLog
 from settings import Settings
 from performance import SystemMonitor, PerformancePanel
-from face_analysis import FaceAnalysis
+from face_analysis import FaceAnalysis, FaceTracks
 
 STYLE = '''
 QWidget {background:#0c111b;color:#e5ebf5;font:13px 'Segoe UI';}
@@ -89,6 +89,7 @@ class CameraWorker(QThread):
             moving = 0
             inference_ms = None
             face_detector=None;faces=[];face_error='';face_failed=False
+            face_tracks=FaceTracks();face_rows=[];face_active=False
             self.status.emit('Tracking active')
             while self.running:
                 if self.paused:
@@ -154,16 +155,21 @@ class CameraWorker(QThread):
                 for obj in visible:
                     obj['speed_unit']=self.units
                 drawn = annotate(base, visible, self.config.trails, self.config.focus_id, self.config.box_width, self.config.labels, self.config.palette)
+                if changed and face_active:
+                    face_tracks=FaceTracks();self.config.face_focus=None
                 if self.config.face_enabled and not getattr(self,'disable_faces',False):
+                    face_active=True
                     if not face_failed:
                         try:
                             if face_detector is None:face_detector=FaceAnalysis()
                             faces=face_detector.detect(frame,self.config.face_confidence)
-                            face_detector.draw(drawn,faces,self.config.face_landmarks)
+                            face_rows=face_tracks.update(faces,video_time if video_time is not None else tick)
+                            face_detector.draw(drawn,faces,self.config.face_landmarks,face_rows,self.config.face_ids,self.config.face_trails,self.config.face_focus)
                         except Exception as exc:
-                            face_failed=True;faces=[];face_error=str(exc)
+                            face_failed=True;faces=[];face_rows=[];face_error=str(exc)
                 else:
-                    faces=[];face_failed=False;face_error=''
+                    faces=[];face_rows=[];face_failed=False;face_error=''
+                    if face_active:face_tracks=FaceTracks();self.config.face_focus=None;face_active=False
                 now = time.perf_counter()
                 fps = 1/max(now-previous, 1e-6)
                 previous = now
@@ -191,7 +197,7 @@ class CameraWorker(QThread):
                 rgb = cv2.cvtColor(drawn, cv2.COLOR_BGR2RGB)
                 qimg = QImage(rgb.data,w,h,3*w,QImage.Format.Format_RGB888).copy()
                 self.frame_ready.emit(qimg, {
-                    'analytics_summary': analytics.summary(), 'inference_ms': inference_ms, 'faces':len(faces), 'face_error':face_error,
+                    'analytics_summary': analytics.summary(), 'inference_ms': inference_ms, 'faces':len(faces), 'face_error':face_error, 'face_stats':(face_tracks.total,face_tracks.peak,[(t['id'],t['confidence'],t['duration']) for t in face_rows]),
                     'position': i/source_fps if self.video_path else 0, 'total_seconds': total/source_fps if total else 0,
                     'fps': fps, 'objects':len(visible), 'rows': [dict(o) for o in visible], 'elapsed': time.monotonic()-started, 'moving': moving, 'peak': peak, 'stationary': len(detections)-moving,
                     'people':sum(o['class']=='person' for o in detections),
@@ -339,6 +345,12 @@ class MainWindow(QMainWindow):
         self.face_enabled=QCheckBox('Enable face detection');self.face_enabled.setChecked(self.config.face_enabled);face_layout.addWidget(self.face_enabled)
         self.face_confidence=QDoubleSpinBox();self.face_confidence.setRange(.30,.95);self.face_confidence.setSingleStep(.05);self.face_confidence.setValue(self.config.face_confidence);face_layout.addWidget(QLabel('Face confidence'));face_layout.addWidget(self.face_confidence)
         self.face_landmarks=QCheckBox('Show facial landmarks');self.face_landmarks.setChecked(self.config.face_landmarks);face_layout.addWidget(self.face_landmarks)
+        self.face_ids=QCheckBox('Show temporary face IDs');self.face_ids.setChecked(self.config.face_ids);face_layout.addWidget(self.face_ids)
+        self.face_trails=QCheckBox('Show face movement trails');self.face_trails.setChecked(self.config.face_trails);face_layout.addWidget(self.face_trails)
+        self.face_table=QTableWidget(0,3);self.face_table.setHorizontalHeaderLabels(['ID','Confidence','Visible span']);self.face_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers);self.face_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch);self.face_table.setMinimumHeight(110);face_layout.addWidget(self.face_table)
+        self.face_table.cellClicked.connect(self.focus_face)
+        clear_face=QPushButton('Clear face focus');clear_face.clicked.connect(lambda:setattr(self.config,'face_focus',None));face_layout.addWidget(clear_face)
+        self.face_ids.toggled.connect(self.face_settings);self.face_trails.toggled.connect(self.face_settings)
         self.face_status=QLabel('Faces: off');self.face_status.setWordWrap(True);face_layout.addWidget(self.face_status)
         for signal in (self.face_enabled.toggled,self.face_confidence.valueChanged,self.face_landmarks.toggled):signal.connect(self.face_settings)
         right.addWidget(face)
@@ -406,7 +418,12 @@ class MainWindow(QMainWindow):
         path,_=QFileDialog.getOpenFileName(self,'Import video','','Video (*.mp4 *.avi *.mov *.mkv);;All files (*)')
         if path:self.file.setText(path);self.mode.setCurrentText('Video file')
 
+    def focus_face(self,row,column):
+        item=self.face_table.item(row,0)
+        if item:self.config.face_focus=int(item.text())
+
     def face_settings(self,*args):
+        self.config.face_ids=self.face_ids.isChecked();self.config.face_trails=self.face_trails.isChecked()
         self.config.face_enabled=self.face_enabled.isChecked();self.config.face_confidence=self.face_confidence.value();self.config.face_landmarks=self.face_landmarks.isChecked()
 
     def live_settings(self,*args):
@@ -506,7 +523,12 @@ class MainWindow(QMainWindow):
     def render(self,image,counts):
         self.performance.update_counts(counts)
         faces=counts.pop('faces',0);error=counts.pop('face_error','')
-        self.face_status.setText('Face detection error: '+error if error else f'Faces: {faces}' if self.config.face_enabled else 'Faces: off')
+        total,peak,rows=counts.pop('face_stats',(0,0,[]))
+        self.face_status.setText('Face detection error: '+error if error else f'Faces: {faces} | Tracks: {total} | Peak: {peak}' if self.config.face_enabled else 'Faces: off')
+        self.face_table.setRowCount(len(rows))
+        for row,(ident,confidence,duration) in enumerate(rows):
+            for col,value in enumerate((str(ident),f'{confidence:.0%}',f'{duration:.1f}s')):
+                self.face_table.setItem(row,col,QTableWidgetItem(value))
         self.zone_summary.setText(counts.pop('analytics_summary',''))
         ms=counts.pop('inference_ms',None)
         self.inference_label.setText(f'Last AI tracking call: {ms:.1f} ms' if ms is not None else 'AI tracking: off / waiting')
