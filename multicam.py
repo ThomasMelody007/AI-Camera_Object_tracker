@@ -1,5 +1,7 @@
 """Independent camera workspaces with local profiles."""
 import json
+import cv2
+import numpy as np
 from pathlib import Path
 from PySide6.QtCore import Qt,QTimer,Signal
 from PySide6.QtWidgets import QMainWindow,QWidget,QGridLayout,QVBoxLayout,QHBoxLayout,QPushButton,QLabel,QLineEdit,QComboBox,QCheckBox,QFileDialog,QDialog,QFormLayout,QSpinBox,QDoubleSpinBox,QDialogButtonBox,QTabWidget
@@ -16,6 +18,7 @@ class Tile(QWidget):
         self.index=index
         self.options=dict(flip='Off',rotation='0',resolution='1280x720',fps=30,confidence=0.35,category='All',palette='Default',trails=True,labels=True,ai_enabled=True,zoom='1x')
         self.options.update({k:v for k,v in profile.get('options',{}).items() if k in self.options} if isinstance(profile.get('options'),dict) else {})
+        self.geometry=profile.get('geometry');self.pick_mode=None;self.points=[];self.geometry_key=profile.get('geometry_key');self.units=profile.get('units','mph')
         self.worker=None;self.image=None;self.count=0;self.wanted=False
         self.setStyleSheet(STYLE)
         layout=QVBoxLayout(self)
@@ -27,8 +30,10 @@ class Tile(QWidget):
         self.retry=QCheckBox('Reconnect network stream');self.retry.setChecked(profile.get('retry',False))
         for w in (self.name,self.source,self.preset,self.heat,self.retry):layout.addWidget(w)
         self.feed=QLabel('Offline');self.feed.setAlignment(Qt.AlignmentFlag.AlignCenter);self.feed.setMinimumSize(160,100);layout.addWidget(self.feed,1)
-        self.feed.mouseDoubleClickEvent=lambda event:self.enlarge.emit(self.index)
+        self.feed.mouseDoubleClickEvent=lambda event:self.enlarge.emit(self.index) if not self.pick_mode else None
+        self.feed.mousePressEvent=self.pick_point
         self.status=QLabel('Offline');layout.addWidget(self.status)
+        self.spatial=QLabel('Spatial analytics off');self.spatial.setWordWrap(True);layout.addWidget(self.spatial)
         self.stats=QLabel('No active statistics');self.stats.setWordWrap(True);layout.addWidget(self.stats)
         row=QHBoxLayout();layout.addLayout(row)
         self.go=QPushButton('Start');self.go.clicked.connect(self.start)
@@ -44,11 +49,11 @@ class Tile(QWidget):
         self.controls(False)
         self.heat.toggled.connect(self.apply_live);self.preset.currentTextChanged.connect(self.apply_live)
     def profile(self):
-        return dict(name=self.name.text(),source=self.source.text(),preset=self.preset.currentText(),heat=self.heat.isChecked(),retry=self.retry.isChecked(),options=dict(self.options))
+        return dict(name=self.name.text(),source=self.source.text(),preset=self.preset.currentText(),heat=self.heat.isChecked(),retry=self.retry.isChecked(),options=dict(self.options),geometry=self.geometry,geometry_key=self.geometry_key,units=self.units)
     def edit_settings(self):
         dialog=QDialog(self);dialog.setWindowTitle('Camera settings — live on OK');outer=QVBoxLayout(dialog);tabs=QTabWidget();outer.addWidget(tabs)
         forms={}
-        for name in ('Camera','Detection','Performance'):
+        for name in ('Camera','Detection','Analytics','Performance'):
             page=QWidget();forms[name]=QFormLayout(page);tabs.addTab(page,name)
         form=forms['Camera']
         fields={}
@@ -65,12 +70,53 @@ class Tile(QWidget):
         preset=QComboBox();preset.addItems(['Lightweight','Balanced','High accuracy']);preset.setCurrentText(self.preset.currentText());forms['Performance'].addRow('Preset',preset)
         live=QLabel(self.status.text());forms['Performance'].addRow(live)
         timer=QTimer(dialog);timer.timeout.connect(lambda:live.setText(self.status.text()));timer.start(500)
+        mode=QComboBox();mode.addItems(['Calibration','Detection zone','Crossing line']);forms['Analytics'].addRow('Mode',mode)
+        width=QDoubleSpinBox();width.setRange(0.1,1000);width.setValue(4);forms['Analytics'].addRow('Width (metres)',width)
+        depth=QDoubleSpinBox();depth.setRange(0.1,1000);depth.setValue(6);forms['Analytics'].addRow('Depth (metres)',depth)
+        units=QComboBox();units.addItems(['mph','km/h','m/s']);units.setCurrentText(self.units);forms['Analytics'].addRow('Speed units',units)
+        draw=QPushButton('Draw on live feed');forms['Analytics'].addRow(draw)
+        clear=QPushButton('Clear geometry');forms['Analytics'].addRow(clear)
+        forms['Analytics'].addRow(QLabel('One mode per camera. Save profiles to remember geometry.'))
+        action=[]
+        draw.clicked.connect(lambda:(action.append('draw'),dialog.accept()))
+        clear.clicked.connect(lambda:(action.append('clear'),dialog.accept()))
         buttons=QDialogButtonBox(QDialogButtonBox.StandardButton.Ok|QDialogButtonBox.StandardButton.Cancel);buttons.accepted.connect(dialog.accept);buttons.rejected.connect(dialog.reject);outer.addWidget(buttons)
         if dialog.exec():
             self.options.update({k:w.currentText() for k,w in fields.items()});self.options.update({k:w.isChecked() for k,w in checks.items()});self.options.update(fps=fps.value(),confidence=conf.value());self.preset.setCurrentText(preset.currentText());self.apply_live();self.rescale()
+            self.units=units.currentText()
+            if self.worker:self.worker.units=self.units
+            if action and action[0]=='clear':self.clear_geometry()
+            elif action and action[0]=='draw':self.begin_pick(mode.currentText(),width.value(),depth.value())
+    def key(self):
+        return [self.source.text().strip(),self.options['flip'],self.options['rotation'],self.options['resolution']]
+    def clear_geometry(self):
+        self.geometry=None;self.geometry_key=None;self.pick_mode=None;self.points=[]
+        if self.worker:self.worker.analytics_spec=None
+        self.spatial.setText('Spatial analytics off')
+    def begin_pick(self,mode,width,depth):
+        if not self.worker or not self.worker.isRunning() or self.image is None:
+            self.spatial.setText('Start the camera before drawing');return
+        self.pick_mode=mode;self.points=[];self.dimensions=(width,depth)
+        self.options['zoom']='1x';self.rescale()
+        self.spatial.setText('Click two endpoints' if mode=='Crossing line' else 'Click top-left, top-right, bottom-right, bottom-left')
+    def pick_point(self,event):
+        if not self.pick_mode or not self.worker or not self.worker.isRunning():return
+        pix=self.feed.pixmap()
+        if pix is None or pix.isNull():return
+        x=(event.position().x()-(self.feed.width()-pix.width())/2)/pix.width();y=(event.position().y()-(self.feed.height()-pix.height())/2)/pix.height()
+        if not (0<=x<=1 and 0<=y<=1):return
+        self.points.append((x,y));needed=2 if self.pick_mode=='Crossing line' else 4
+        self.spatial.setText(f'Points: {len(self.points)}/{needed}')
+        if len(self.points)==needed:
+            pts=np.float32(self.points);valid=np.linalg.norm(pts[1]-pts[0])>0.01 if needed==2 else cv2.isContourConvex(pts) and abs(cv2.contourArea(pts))>0.0001
+            if valid:
+                self.geometry=[self.pick_mode,[list(p) for p in self.points],*self.dimensions];self.geometry_key=self.key();self.worker.analytics_spec=self.geometry;self.spatial.setText('Spatial analytics active')
+            else:self.spatial.setText('Invalid points — draw again')
+            self.pick_mode=None;self.points=[]
     def apply_live(self,*args):
         if not self.worker or not self.worker.isRunning():return
         cfg=self.worker.config
+        if (cfg.flip,cfg.rotation,cfg.ai_enabled)!=(self.options['flip'],self.options['rotation'],self.options['ai_enabled']):self.clear_geometry()
         for key in ('flip','rotation','confidence','category','palette','trails','labels','ai_enabled'):setattr(cfg,key,self.options[key])
         cfg.heatmap=self.heat.isChecked()
         cfg.imgsz,cfg.process_every={'Lightweight':(320,3),'Balanced':(416,1),'High accuracy':(640,1)}[self.preset.currentText()]
@@ -90,6 +136,9 @@ class Tile(QWidget):
         for key in ('flip','rotation','confidence','category','palette','trails','labels','ai_enabled'):setattr(cfg,key,self.options[key])
         cfg.imgsz,cfg.process_every={'Lightweight':(320,3),'Balanced':(416,1),'High accuracy':(640,1)}[self.preset.currentText()]
         self.worker=CameraWorker(cfg)
+        self.worker.units=self.units
+        if self.geometry and self.geometry_key==self.key():self.worker.analytics_spec=self.geometry
+        elif self.geometry:self.clear_geometry()
         self.worker.frame_ready.connect(self.render)
         self.worker.status.connect(self.status.setText)
         self.worker.error.connect(self.status.setText)
@@ -102,6 +151,7 @@ class Tile(QWidget):
         ms=counts.get('inference_ms');timing=f'{ms:.1f} ms' if ms is not None else 'AI off / waiting'
         self.status.setText(f"Online | {counts['fps']:.1f} FPS | {self.count} visible | {timing}")
         self.stats.setText(f"People {counts['people']} | Vehicles {counts['vehicles']} | Moving {counts['moving']} | Stationary {counts['stationary']} | Peak {counts['peak']} | Unique {counts['unique']}")
+        if not self.pick_mode and self.geometry:self.spatial.setText(counts.get('analytics_summary',''))
         self.rescale()
     def rescale(self):
         if self.image is not None:
@@ -121,7 +171,7 @@ class Tile(QWidget):
         if self.worker:self.worker.stop()
         self.count=0
     def finished(self):
-        self.stats.setText('No active statistics');self.count=0;self.controls(False);self.pause.setText('Pause');self.record.setText('Record')
+        self.pick_mode=None;self.points=[];self.spatial.setText('Saved geometry' if self.geometry else 'Spatial analytics off');self.stats.setText('No active statistics');self.count=0;self.controls(False);self.pause.setText('Pause');self.record.setText('Record')
         if self.wanted and self.retry.isChecked() and self.source.text().startswith(('rtsp://','http://','https://','rtmp://')):
             self.status.setText('Reconnecting in 5 seconds');self.timer.start(5000);self.stop.setEnabled(True)
         else:self.status.setText('Offline')
