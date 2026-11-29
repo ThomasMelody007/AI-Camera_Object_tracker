@@ -138,6 +138,7 @@ class Tile(QWidget):
         for key in ('flip','rotation','confidence','category','palette','trails','labels','ai_enabled'):setattr(cfg,key,self.options[key])
         cfg.imgsz,cfg.process_every={'Lightweight':(320,3),'Balanced':(416,1),'High accuracy':(640,1)}[self.preset.currentText()]
         self.worker=CameraWorker(cfg)
+        self.worker.disable_faces=True
         self.worker.units=self.units
         if self.geometry and self.geometry_key==self.key():self.worker.analytics_spec=self.geometry
         elif self.geometry:self.clear_geometry()

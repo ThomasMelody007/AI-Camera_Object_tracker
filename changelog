@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.7.0] - 2026-11-29
+- Optional local YuNet face detection, face count, confidence and landmarks in single-camera and imported video modes. No identity matching or privacy masking yet. Runtime testing pending.
+
 ## [0.6.5] - 2026-11-29
 - Optional per-feed CPU-based inference skipping, priority thresholds, inline performance alerts and rolling five-minute graphs in both workspaces. Session-local controls; runtime testing pending.
 

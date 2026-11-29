@@ -111,3 +111,6 @@ Open Settings > Analytics on a running camera, choose mode, dimensions and units
 
 ### Performance history (v0.6.5)
 Open Performance & history (single camera) or History (each multi-camera tile). Last five minutes sampled once per second, independently scaled graph lines with latest numeric values. Automatic optimisation is off by default and session-local. High/Normal/Low priority thresholds are 95/85/75% system CPU; three consecutive high samples increase inference frame skipping, eight below 55% decrease it. Manual mode restores the configured interval. Alerts are inline only. No camera capture settings are changed.
+
+### v0.7.0 — Face Analysis & Privacy
+Single-camera live and imported video face detection using OpenCV YuNet. Enable Face Analysis, adjust confidence and optionally show five landmarks. Model downloads on first enable and is cached locally. Disable/re-enable to retry errors. No identity matching, face IDs, anonymisation or multi-camera face controls yet. Recorded annotated footage is not anonymised.

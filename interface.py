@@ -18,6 +18,7 @@ from tracker import annotate, VEHICLES
 from event_log import EventLog
 from settings import Settings
 from performance import SystemMonitor, PerformancePanel
+from face_analysis import FaceAnalysis
 
 STYLE = '''
 QWidget {background:#0c111b;color:#e5ebf5;font:13px 'Segoe UI';}
@@ -87,6 +88,7 @@ class CameraWorker(QThread):
             peak = 0
             moving = 0
             inference_ms = None
+            face_detector=None;faces=[];face_error='';face_failed=False
             self.status.emit('Tracking active')
             while self.running:
                 if self.paused:
@@ -152,6 +154,16 @@ class CameraWorker(QThread):
                 for obj in visible:
                     obj['speed_unit']=self.units
                 drawn = annotate(base, visible, self.config.trails, self.config.focus_id, self.config.box_width, self.config.labels, self.config.palette)
+                if self.config.face_enabled and not getattr(self,'disable_faces',False):
+                    if not face_failed:
+                        try:
+                            if face_detector is None:face_detector=FaceAnalysis()
+                            faces=face_detector.detect(frame,self.config.face_confidence)
+                            face_detector.draw(drawn,faces,self.config.face_landmarks)
+                        except Exception as exc:
+                            face_failed=True;faces=[];face_error=str(exc)
+                else:
+                    faces=[];face_failed=False;face_error=''
                 now = time.perf_counter()
                 fps = 1/max(now-previous, 1e-6)
                 previous = now
@@ -179,7 +191,7 @@ class CameraWorker(QThread):
                 rgb = cv2.cvtColor(drawn, cv2.COLOR_BGR2RGB)
                 qimg = QImage(rgb.data,w,h,3*w,QImage.Format.Format_RGB888).copy()
                 self.frame_ready.emit(qimg, {
-                    'analytics_summary': analytics.summary(), 'inference_ms': inference_ms,
+                    'analytics_summary': analytics.summary(), 'inference_ms': inference_ms, 'faces':len(faces), 'face_error':face_error,
                     'position': i/source_fps if self.video_path else 0, 'total_seconds': total/source_fps if total else 0,
                     'fps': fps, 'objects':len(visible), 'rows': [dict(o) for o in visible], 'elapsed': time.monotonic()-started, 'moving': moving, 'peak': peak, 'stationary': len(detections)-moving,
                     'people':sum(o['class']=='person' for o in detections),
@@ -323,6 +335,13 @@ class MainWindow(QMainWindow):
         self.ai_enabled=QCheckBox('AI detection');self.ai_enabled.setChecked(self.config.ai_enabled);form.addWidget(self.ai_enabled,12,0,1,2)
         for signal in (self.flip.currentTextChanged,self.rotation.currentTextChanged,self.ai_enabled.toggled,self.logs.toggled):signal.connect(self.live_settings)
         right.addWidget(detection)
+        face=QGroupBox('Face Analysis');face_layout=QVBoxLayout(face)
+        self.face_enabled=QCheckBox('Enable face detection');self.face_enabled.setChecked(self.config.face_enabled);face_layout.addWidget(self.face_enabled)
+        self.face_confidence=QDoubleSpinBox();self.face_confidence.setRange(.30,.95);self.face_confidence.setSingleStep(.05);self.face_confidence.setValue(self.config.face_confidence);face_layout.addWidget(QLabel('Face confidence'));face_layout.addWidget(self.face_confidence)
+        self.face_landmarks=QCheckBox('Show facial landmarks');self.face_landmarks.setChecked(self.config.face_landmarks);face_layout.addWidget(self.face_landmarks)
+        self.face_status=QLabel('Faces: off');self.face_status.setWordWrap(True);face_layout.addWidget(self.face_status)
+        for signal in (self.face_enabled.toggled,self.face_confidence.valueChanged,self.face_landmarks.toggled):signal.connect(self.face_settings)
+        right.addWidget(face)
         geo=QGroupBox('SPATIAL ANALYTICS');g=QVBoxLayout(geo)
         self.geo_mode=QComboBox();self.geo_mode.addItems(['Calibration','Crossing line','Detection zone']);g.addWidget(self.geo_mode)
         self.real_width=QDoubleSpinBox();self.real_width.setRange(0.1,1000);self.real_width.setValue(2);self.real_width.setSuffix(' m width');g.addWidget(self.real_width)
@@ -386,6 +405,9 @@ class MainWindow(QMainWindow):
     def choose_video(self):
         path,_=QFileDialog.getOpenFileName(self,'Import video','','Video (*.mp4 *.avi *.mov *.mkv);;All files (*)')
         if path:self.file.setText(path);self.mode.setCurrentText('Video file')
+
+    def face_settings(self,*args):
+        self.config.face_enabled=self.face_enabled.isChecked();self.config.face_confidence=self.face_confidence.value();self.config.face_landmarks=self.face_landmarks.isChecked()
 
     def live_settings(self,*args):
         old=(self.config.flip,self.config.rotation,self.config.ai_enabled)
@@ -483,6 +505,8 @@ class MainWindow(QMainWindow):
 
     def render(self,image,counts):
         self.performance.update_counts(counts)
+        faces=counts.pop('faces',0);error=counts.pop('face_error','')
+        self.face_status.setText('Face detection error: '+error if error else f'Faces: {faces}' if self.config.face_enabled else 'Faces: off')
         self.zone_summary.setText(counts.pop('analytics_summary',''))
         ms=counts.pop('inference_ms',None)
         self.inference_label.setText(f'Last AI tracking call: {ms:.1f} ms' if ms is not None else 'AI tracking: off / waiting')

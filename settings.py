@@ -21,6 +21,9 @@ class Settings:
     flip: str = 'Off'
     rotation: str = '0'
     ai_enabled: bool = True
+    face_enabled: bool = False
+    face_confidence: float = 0.75
+    face_landmarks: bool = False
     heatmap: bool = False
     palette: str = 'Default'
     category: str = 'All'
