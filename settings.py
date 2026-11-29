@@ -21,6 +21,9 @@ class Settings:
     flip: str = 'Off'
     rotation: str = '0'
     ai_enabled: bool = True
+    face_quality: bool = False
+    face_resolution: str = '640'
+    face_interval: str = '1'
     face_enabled: bool = False
     face_confidence: float = 0.75
     face_landmarks: bool = False

@@ -20,8 +20,8 @@ class FaceAnalysis:
                 if not 10000<len(data)<=2_000_000:raise RuntimeError('Invalid YuNet model download')
                 temp=MODEL.with_suffix('.tmp');temp.write_bytes(data);temp.replace(MODEL)
         self.detector=cv2.FaceDetectorYN.create(str(MODEL),'',(320,320))
-    def detect(self,frame,confidence):
-        h,w=frame.shape[:2];scale=min(1,640/max(w,h))
+    def detect(self,frame,confidence,resolution=640):
+        h,w=frame.shape[:2];scale=min(1,max(320,min(640,int(resolution)))/max(w,h))
         sw,sh=max(1,round(w*scale)),max(1,round(h*scale))
         image=cv2.resize(frame,(sw,sh)) if (sw,sh)!=(w,h) else frame
         self.detector.setInputSize((sw,sh));self.detector.setScoreThreshold(float(confidence))
