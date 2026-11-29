@@ -117,3 +117,6 @@ Single-camera live and imported video face detection using OpenCV YuNet. Enable 
 
 ### v0.7.1 — Face Tracking & Statistics
 Temporary geometric face IDs, trails, selectable focus, current/peak counts and total tracks. Visible span is elapsed time since first observation including brief gaps (up to 0.8 seconds). IDs can switch when faces overlap or re-enter; total tracks is not a count of distinct individuals. Single-camera and imported video only. No identity matching or face crops stored.
+
+### v0.7.2 — Face Privacy Controls
+Single-camera and imported footage: Normal, Blur, Pixelate, Blackout, adjustable strength and extra coverage per side. Privacy modes force face detection on and suppress landmarks. Masks are applied before the annotated frame is displayed, saved as a screenshot or written to MP4. Detector errors black out the frame while privacy is selected; return to Normal with detection off then re-enable to retry. Missed detections can expose faces; review every export before sharing. Changes apply to subsequent frames only, not previously recorded footage. Multi-camera integration is deferred.

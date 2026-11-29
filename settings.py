@@ -27,6 +27,9 @@ class Settings:
     face_ids: bool = True
     face_trails: bool = False
     face_focus: int | None = None
+    face_privacy: str = 'Normal'
+    face_strength: int = 80
+    face_padding: int = 30
     heatmap: bool = False
     palette: str = 'Default'
     category: str = 'All'

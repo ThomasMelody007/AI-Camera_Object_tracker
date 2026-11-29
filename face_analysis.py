@@ -70,3 +70,23 @@ class FaceTracks:
             t['trail'].append(center);rows.append(t)
         self.peak=max(self.peak,len(rows))
         return rows
+
+def mask_faces(frame,faces,mode,strength=80,padding=30):
+    """Mask detected rectangles in place; detection misses are not anonymised."""
+    if mode=='Normal':return
+    h,w=frame.shape[:2]
+    for face in faces:
+        x,y,bw,bh=map(float,face[:4])
+        pad=max(0,min(100,padding))/100
+        x1=max(0,int(x-bw*pad));y1=max(0,int(y-bh*pad))
+        x2=min(w,int(x+bw*(1+pad)+1));y2=min(h,int(y+bh*(1+pad)+1))
+        if x2<=x1 or y2<=y1:continue
+        roi=frame[y1:y2,x1:x2]
+        if mode=='Blackout':roi[:]=0
+        elif mode=='Blur':
+            sigma=max(2,min(roi.shape[:2])*max(10,strength)/250)
+            roi[:]=cv2.GaussianBlur(roi,(0,0),sigma)
+        elif mode=='Pixelate':
+            cells=max(2,round(24-22*strength/100))
+            small=cv2.resize(roi,(min(cells,roi.shape[1]),min(cells,roi.shape[0])),interpolation=cv2.INTER_AREA)
+            roi[:]=cv2.resize(small,(roi.shape[1],roi.shape[0]),interpolation=cv2.INTER_NEAREST)

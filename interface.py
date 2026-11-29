@@ -18,7 +18,7 @@ from tracker import annotate, VEHICLES
 from event_log import EventLog
 from settings import Settings
 from performance import SystemMonitor, PerformancePanel
-from face_analysis import FaceAnalysis, FaceTracks
+from face_analysis import FaceAnalysis, FaceTracks, mask_faces
 
 STYLE = '''
 QWidget {background:#0c111b;color:#e5ebf5;font:13px 'Segoe UI';}
@@ -155,21 +155,26 @@ class CameraWorker(QThread):
                 for obj in visible:
                     obj['speed_unit']=self.units
                 drawn = annotate(base, visible, self.config.trails, self.config.focus_id, self.config.box_width, self.config.labels, self.config.palette)
+                privacy=self.config.face_privacy if not getattr(self,'disable_faces',False) else 'Normal'
                 if changed and face_active:
                     face_tracks=FaceTracks();self.config.face_focus=None
-                if self.config.face_enabled and not getattr(self,'disable_faces',False):
+                if (self.config.face_enabled or privacy!='Normal') and not getattr(self,'disable_faces',False):
                     face_active=True
                     if not face_failed:
                         try:
                             if face_detector is None:face_detector=FaceAnalysis()
                             faces=face_detector.detect(frame,self.config.face_confidence)
                             face_rows=face_tracks.update(faces,video_time if video_time is not None else tick)
-                            face_detector.draw(drawn,faces,self.config.face_landmarks,face_rows,self.config.face_ids,self.config.face_trails,self.config.face_focus)
+                            mask_faces(drawn,faces,privacy,self.config.face_strength,self.config.face_padding)
+                            face_detector.draw(drawn,faces,self.config.face_landmarks and privacy=='Normal',face_rows,self.config.face_ids,self.config.face_trails,self.config.face_focus)
                         except Exception as exc:
                             face_failed=True;faces=[];face_rows=[];face_error=str(exc)
                 else:
                     faces=[];face_rows=[];face_failed=False;face_error=''
                     if face_active:face_tracks=FaceTracks();self.config.face_focus=None;face_active=False
+                if privacy!='Normal' and face_failed:
+                    drawn[:]=0
+                    cv2.putText(drawn,'Privacy detection unavailable',(15,35),cv2.FONT_HERSHEY_SIMPLEX,.7,(255,255,255),2)
                 now = time.perf_counter()
                 fps = 1/max(now-previous, 1e-6)
                 previous = now
@@ -351,6 +356,11 @@ class MainWindow(QMainWindow):
         self.face_table.cellClicked.connect(self.focus_face)
         clear_face=QPushButton('Clear face focus');clear_face.clicked.connect(lambda:setattr(self.config,'face_focus',None));face_layout.addWidget(clear_face)
         self.face_ids.toggled.connect(self.face_settings);self.face_trails.toggled.connect(self.face_settings)
+        self.face_privacy=QComboBox();self.face_privacy.addItems(['Normal','Blur','Pixelate','Blackout']);self.face_privacy.setCurrentText(self.config.face_privacy);face_layout.addWidget(QLabel('Privacy mode'));face_layout.addWidget(self.face_privacy)
+        self.face_strength=QSpinBox();self.face_strength.setRange(10,100);self.face_strength.setValue(self.config.face_strength);self.face_strength.setSuffix('%');face_layout.addWidget(QLabel('Mask strength'));face_layout.addWidget(self.face_strength)
+        self.face_padding=QSpinBox();self.face_padding.setRange(0,100);self.face_padding.setValue(self.config.face_padding);self.face_padding.setSuffix('%');face_layout.addWidget(QLabel('Extra coverage per side'));face_layout.addWidget(self.face_padding)
+        warning=QLabel('Privacy modes force face detection on. Missed faces may remain visible. Review exports before sharing.');warning.setWordWrap(True);face_layout.addWidget(warning)
+        for signal in (self.face_privacy.currentTextChanged,self.face_strength.valueChanged,self.face_padding.valueChanged):signal.connect(self.face_settings)
         self.face_status=QLabel('Faces: off');self.face_status.setWordWrap(True);face_layout.addWidget(self.face_status)
         for signal in (self.face_enabled.toggled,self.face_confidence.valueChanged,self.face_landmarks.toggled):signal.connect(self.face_settings)
         right.addWidget(face)
@@ -423,6 +433,7 @@ class MainWindow(QMainWindow):
         if item:self.config.face_focus=int(item.text())
 
     def face_settings(self,*args):
+        self.config.face_privacy=self.face_privacy.currentText();self.config.face_strength=self.face_strength.value();self.config.face_padding=self.face_padding.value()
         self.config.face_ids=self.face_ids.isChecked();self.config.face_trails=self.face_trails.isChecked()
         self.config.face_enabled=self.face_enabled.isChecked();self.config.face_confidence=self.face_confidence.value();self.config.face_landmarks=self.face_landmarks.isChecked()
 
@@ -524,7 +535,7 @@ class MainWindow(QMainWindow):
         self.performance.update_counts(counts)
         faces=counts.pop('faces',0);error=counts.pop('face_error','')
         total,peak,rows=counts.pop('face_stats',(0,0,[]))
-        self.face_status.setText('Face detection error: '+error if error else f'Faces: {faces} | Tracks: {total} | Peak: {peak}' if self.config.face_enabled else 'Faces: off')
+        self.face_status.setText('Face detection error: '+error if error else f'Faces: {faces} | Tracks: {total} | Peak: {peak}' if self.config.face_enabled or self.config.face_privacy!='Normal' else 'Faces: off')
         self.face_table.setRowCount(len(rows))
         for row,(ident,confidence,duration) in enumerate(rows):
             for col,value in enumerate((str(ident),f'{confidence:.0%}',f'{duration:.1f}s')):
