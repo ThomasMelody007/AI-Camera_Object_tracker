@@ -20,11 +20,14 @@ def main():
         try:
             logging.info('AI Camera Object Tracker 1.0.0.1 starting')
             if '--model-test' in sys.argv:
+                logging.info('Model test: importing dependencies')
                 import numpy as np
                 from detector import Detector
                 from face_analysis import FaceAnalysis
                 frame=np.zeros((320,320,3),dtype=np.uint8)
+                logging.info('Model test: loading YOLO')
                 Detector().track(frame,.35,320)
+                logging.info('Model test: YOLO passed; loading YuNet')
                 FaceAnalysis().detect(frame,.75)
                 logging.info('Packaged model inference checks passed')
                 return 0
@@ -32,6 +35,8 @@ def main():
             return launch()
         except Exception:
             logging.exception('Startup failed')
+            if '--model-test' in sys.argv or '--smoke-test' in sys.argv:
+                return 1
             try:
                 from PySide6.QtWidgets import QApplication,QMessageBox
                 app=QApplication.instance() or QApplication([])

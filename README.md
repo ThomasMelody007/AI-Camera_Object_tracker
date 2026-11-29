@@ -147,3 +147,5 @@ The Windows build workflow produces a CPU-only PyInstaller onedir bundle and Inn
 
 ## v1.0.0.1 — Bundled AI models
 Windows builds download and validate YOLO26n and YuNet before packaging. The executable uses bundled model paths rather than downloading at camera startup. The workflow also tests inference with both packaged models before creating the installer. Source installations retain their previous model setup. Install over v1.0.0 with the same installer application ID. Windows camera testing remains required.
+
+Automated Windows tests now exit without interactive error dialogs and preserve diagnostic logs on failure. The inference gate remains mandatory.

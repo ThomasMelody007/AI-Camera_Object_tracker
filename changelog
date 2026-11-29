@@ -1,4 +1,5 @@
 ## [1.0.0.1] - 2026-11-29
+- Build retry: automated tests exit without modal error dialogs, log model loading stages, allow five minutes for inference and upload diagnostic logs.
 - Fix first-camera startup model download failure (HTTP 416) by bundling YOLO26n and YuNet.
 - Download and validate both models at build time; test packaged inference before installer creation.
 - Two runtime model downloads removed for the default Windows configuration. No measured FPS change claimed.
