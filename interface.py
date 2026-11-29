@@ -1,7 +1,7 @@
 """Qt desktop GUI, threaded camera processing, and session controls."""
 from __future__ import annotations
 import time
-from smart_alerts import AlertEngine, AlertPanel, DEFAULT
+from smart_alerts import MultiAlerts, AlertPanel, AlertMedia
 from pathlib import Path
 import math
 import cv2
@@ -54,6 +54,8 @@ class CameraWorker(QThread):
         self.running = True
         self.paused = False
         self.events = EventLog()
+        self.alert_media=( '',False,0)
+        self.alert_capture=AlertMedia()
         self.last_frame = None
         self.recording = bool(output)
         self.writer = None
@@ -88,7 +90,7 @@ class CameraWorker(QThread):
             started = time.monotonic()
             heat = np.zeros((90,160), dtype=np.float32)
             peak = 0
-            alert_engine=AlertEngine()
+            alert_engine=MultiAlerts()
             alert_origin=time.monotonic()
             moving = 0
             inference_ms = None
@@ -135,8 +137,8 @@ class CameraWorker(QThread):
                     inference_ms=(time.perf_counter()-inference_start)*1000 if detector else None
                     expired = motion.update(detections, now=video_time)
                     analytics.update(detections, video_time if video_time is not None else tick, frame.shape, self.analytics_spec)
-                    if changed:alert_engine=AlertEngine()
-                    alert_events=alert_engine.update(detections,analytics.alert_events,video_time if video_time is not None else time.monotonic()-alert_origin,getattr(self,'alert_rule',DEFAULT))
+                    if changed:alert_engine=MultiAlerts()
+                    alert_events=alert_engine.update(detections,analytics.alert_events,video_time if video_time is not None else time.monotonic()-alert_origin,getattr(self,'alert_rules',()))
                     moving = sum(o['direction'] != 'Stationary' for o in detections)
                     peak = max(peak,len(detections))
                     fh,fw = frame.shape[:2]
@@ -212,6 +214,9 @@ class CameraWorker(QThread):
                     self.writer.release()
                     self.writer = None
                     self.record_path = None
+                try:self.alert_capture.update(drawn,alert_events,self.alert_media,source_fps)
+                except (OSError,cv2.error) as exc:
+                    self.alert_capture.close();self.alert_media=('',False,0);alert_events.append((time.monotonic()-alert_origin,'Media error: '+str(exc)))
                 self.last_frame = drawn.copy()
                 rgb = cv2.cvtColor(drawn, cv2.COLOR_BGR2RGB)
                 qimg = QImage(rgb.data,w,h,3*w,QImage.Format.Format_RGB888).copy()
@@ -229,6 +234,7 @@ class CameraWorker(QThread):
         except Exception as exc:
             self.error.emit(f'{type(exc).__name__}: {exc}')
         finally:
+            self.alert_capture.close()
             if capture is not None:
                 capture.release()
             if self.writer is not None:
@@ -525,7 +531,7 @@ class MainWindow(QMainWindow):
                 self.message.setText('Choose a different output file.');return
         self.progress.setVisible(bool(video));self.progress.setValue(0);self.position.clear()
         self.worker=CameraWorker(self.config,video,self.speed.currentText(),output)
-        self.alert_panel.reset();self.worker.alert_rule=self.alert_panel.rule
+        self.alert_panel.reset();self.alert_panel.apply(self.worker)
         self.pick_mode=None;self.pick_points=[];self.worker.units=self.units.currentText()
         for widget in (self.mode,self.file,self.browse,self.speed,self.export_video):widget.setEnabled(False)
         self.worker.frame_ready.connect(self.render)

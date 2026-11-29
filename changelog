@@ -1,3 +1,8 @@
+## [0.8.1] - 2026-11-29
+- Expand from 1 to 8 simultaneous alert rules per feed (8x rule capacity), severity, sound, dashboard and multi-camera profile persistence.
+- Optional annotated screenshots and post-trigger clips; media off by default.
+- Windows runtime testing pending; no measured performance claim.
+
 ## [0.8.0] - 2026-11-29
 - Per-feed smart alerts, category filters, cooldown, live history and CSV export.
 - Spatial alerts reuse existing analytics and run on inference frames.

@@ -129,3 +129,6 @@ Each camera has a Face Analysis settings tab, independent anonymous tracks, face
 
 ### v0.8.0 — Smart Alerts & Event Monitoring
 Optional Smart alerts button per feed. One rule at a time: object detected, count threshold, stationary duration, zone entry/exit or line crossing. Select category and cooldown. Spatial rules require matching geometry. Session history retains up to 500 messages, exportable as CSV. Evaluated on object inference frames; imported videos use source time. Cooldown suppresses events. No external notifications or automatic recording. Rules are session-local.
+
+### v0.8.1 — Advanced Smart Alerts
+Up to eight independent rules per feed, severity labels, optional system beep, latest alert banner and all-camera history grouped by camera. Multi-camera Save profiles retains rules and sound; media must be enabled manually after reopening. Optional annotated screenshots and post-trigger MP4 clips (0–120 seconds, nominal source FPS, no audio or pre-roll) save to a chosen folder. Active clips do not extend on repeated alerts. Privacy masks follow the existing annotated pipeline; missed faces may remain visible. Single-camera rules remain session-local.

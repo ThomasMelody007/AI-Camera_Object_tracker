@@ -7,7 +7,7 @@ from PySide6.QtCore import Qt,QTimer,Signal
 from PySide6.QtWidgets import QMainWindow,QWidget,QGridLayout,QVBoxLayout,QHBoxLayout,QPushButton,QLabel,QLineEdit,QComboBox,QCheckBox,QFileDialog,QDialog,QFormLayout,QSpinBox,QDoubleSpinBox,QDialogButtonBox,QTabWidget,QTableWidget,QTableWidgetItem,QHeaderView
 from interface import CameraWorker,STYLE
 from settings import Settings
-from smart_alerts import AlertPanel
+from smart_alerts import AlertPanel, dashboard
 from performance import SystemMonitor, PerformancePanel
 
 PROFILE=Path.home()/'.ai_camera_tracker'/'cameras.json'
@@ -37,7 +37,7 @@ class Tile(QWidget):
         self.spatial=QLabel('Spatial analytics off');self.spatial.setWordWrap(True);layout.addWidget(self.spatial)
         self.performance=PerformancePanel(lambda:self.worker);layout.addWidget(self.performance)
         self.stats=QLabel('No active statistics');self.stats.setWordWrap(True);layout.addWidget(self.stats)
-        self.alert_panel=AlertPanel(lambda:self.worker);layout.addWidget(self.alert_panel)
+        self.alert_panel=AlertPanel(lambda:self.worker,profile.get('alerts'));layout.addWidget(self.alert_panel)
         self.face_status=QLabel('Faces: off');self.face_status.setWordWrap(True);layout.addWidget(self.face_status)
         row=QHBoxLayout();layout.addLayout(row)
         self.go=QPushButton('Start');self.go.clicked.connect(self.start)
@@ -54,7 +54,7 @@ class Tile(QWidget):
         self.controls(False)
         self.heat.toggled.connect(self.apply_live);self.preset.currentTextChanged.connect(self.apply_live)
     def profile(self):
-        return dict(name=self.name.text(),source=self.source.text(),preset=self.preset.currentText(),heat=self.heat.isChecked(),retry=self.retry.isChecked(),options=dict(self.options),geometry=self.geometry,geometry_key=self.geometry_key,units=self.units)
+        return dict(name=self.name.text(),source=self.source.text(),preset=self.preset.currentText(),heat=self.heat.isChecked(),retry=self.retry.isChecked(),options=dict(self.options),geometry=self.geometry,geometry_key=self.geometry_key,units=self.units,alerts=self.alert_panel.profile())
     def edit_settings(self):
         dialog=QDialog(self);dialog.setWindowTitle('Camera settings — live on OK');outer=QVBoxLayout(dialog);tabs=QTabWidget();outer.addWidget(tabs)
         forms={}
@@ -163,7 +163,7 @@ class Tile(QWidget):
         for key in ('flip','rotation','confidence','category','palette','trails','labels','ai_enabled','face_enabled','face_confidence','face_landmarks','face_ids','face_trails','face_privacy','face_strength','face_padding','face_quality','face_resolution','face_interval'):setattr(cfg,key,self.options[key])
         cfg.imgsz,cfg.process_every={'Lightweight':(320,3),'Balanced':(416,1),'High accuracy':(640,1)}[self.preset.currentText()]
         self.worker=CameraWorker(cfg)
-        self.alert_panel.reset();self.worker.alert_rule=self.alert_panel.rule
+        self.alert_panel.reset();self.alert_panel.apply(self.worker)
         cfg.face_focus=None
         self.face_count=0;self.face_rows=[];self.image=None;self.feed.clear();self.feed.setText('Starting…')
         self.worker.units=self.units
@@ -232,6 +232,7 @@ class MultiWindow(QMainWindow):
         layout.addWidget(SystemMonitor())
         bar=QHBoxLayout();layout.addLayout(bar)
         self.summary=QLabel('Offline');bar.addWidget(self.summary)
+        alerts=QPushButton('All alerts');alerts.clicked.connect(lambda:dashboard(self,self.tiles));bar.addWidget(alerts)
         self.view=QComboBox();self.view.addItems(['Quad','Dual','Camera 1','Camera 2','Camera 3','Camera 4']);bar.addWidget(self.view)
         save=QPushButton('Save profiles');save.clicked.connect(self.save);bar.addWidget(save)
         start=QPushButton('Start visible');start.clicked.connect(self.start_visible);bar.addWidget(start)
