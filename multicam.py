@@ -4,7 +4,7 @@ import cv2
 import numpy as np
 from pathlib import Path
 from PySide6.QtCore import Qt,QTimer,Signal
-from PySide6.QtWidgets import QMainWindow,QWidget,QGridLayout,QVBoxLayout,QHBoxLayout,QPushButton,QLabel,QLineEdit,QComboBox,QCheckBox,QFileDialog,QDialog,QFormLayout,QSpinBox,QDoubleSpinBox,QDialogButtonBox,QTabWidget,QTableWidget,QTableWidgetItem,QHeaderView
+from PySide6.QtWidgets import QMainWindow,QWidget,QGridLayout,QVBoxLayout,QHBoxLayout,QPushButton,QLabel,QLineEdit,QComboBox,QCheckBox,QFileDialog,QDialog,QFormLayout,QSpinBox,QDoubleSpinBox,QDialogButtonBox,QTabWidget,QTableWidget,QTableWidgetItem,QHeaderView,QSizePolicy,QScrollArea
 from interface import CameraWorker,STYLE
 from settings import Settings
 from smart_alerts import AlertPanel, dashboard
@@ -29,8 +29,11 @@ class Tile(QWidget):
         self.preset=QComboBox();self.preset.addItems(['Lightweight','Balanced','High accuracy']);self.preset.setCurrentText(profile.get('preset','Lightweight'))
         self.heat=QCheckBox('Heatmap');self.heat.setChecked(profile.get('heat',False))
         self.retry=QCheckBox('Reconnect network stream');self.retry.setChecked(profile.get('retry',False))
-        for w in (self.name,self.source,self.preset,self.heat,self.retry):layout.addWidget(w)
-        self.feed=QLabel('Offline');self.feed.setAlignment(Qt.AlignmentFlag.AlignCenter);self.feed.setMinimumSize(160,100);layout.addWidget(self.feed,1)
+        for w in (self.name,self.source,self.preset,self.heat,self.retry):
+            w.setSizePolicy(QSizePolicy.Policy.Expanding,QSizePolicy.Policy.Fixed)
+            w.setMinimumHeight(w.sizeHint().height())
+            layout.addWidget(w)
+        self.feed=QLabel('Offline');self.feed.setAlignment(Qt.AlignmentFlag.AlignCenter);self.feed.setMinimumSize(160,100);self.feed.setSizePolicy(QSizePolicy.Policy.Ignored,QSizePolicy.Policy.Ignored);layout.addWidget(self.feed,1)
         self.feed.mouseDoubleClickEvent=lambda event:self.enlarge.emit(self.index) if not self.pick_mode else None
         self.feed.mousePressEvent=self.pick_point
         self.status=QLabel('Offline');layout.addWidget(self.status)
@@ -197,7 +200,7 @@ class Tile(QWidget):
             cropped=self.image.copy((w-cw)//2,(h-ch)//2,cw,ch)
             self.feed.setPixmap(QPixmap.fromImage(cropped).scaled(self.feed.size(),Qt.AspectRatioMode.KeepAspectRatio,Qt.TransformationMode.SmoothTransformation))
     def resizeEvent(self,event):
-        super().resizeEvent(event);self.rescale()
+        super().resizeEvent(event);QTimer.singleShot(0,self.rescale)
     def toggle_pause(self):
         if self.worker:
             self.worker.paused=not self.worker.paused
@@ -238,7 +241,8 @@ class MultiWindow(QMainWindow):
         start=QPushButton('Start visible');start.clicked.connect(self.start_visible);bar.addWidget(start)
         stop=QPushButton('Stop all');stop.clicked.connect(self.stop_all);bar.addWidget(stop)
         full=QPushButton('Fullscreen');full.clicked.connect(lambda:self.showNormal() if self.isFullScreen() else self.showFullScreen());bar.addWidget(full)
-        self.grid=QGridLayout();layout.addLayout(self.grid,1)
+        scroll=QScrollArea();scroll.setWidgetResizable(True)
+        workspace=QWidget();self.grid=QGridLayout(workspace);scroll.setWidget(workspace);layout.addWidget(scroll,1)
         self.tiles=[Tile(i,profiles[i] if i<len(profiles) and isinstance(profiles[i],dict) else {}) for i in range(4)]
         for tile in self.tiles:tile.enlarge.connect(self.enlarge_tile)
         self.view.currentTextChanged.connect(self.layout_tiles);self.layout_tiles()

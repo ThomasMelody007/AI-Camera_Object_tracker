@@ -135,3 +135,6 @@ Up to eight independent rules per feed, severity labels, optional system beep, l
 
 ### v0.9.0.1 — Original layout restored
 Restores the v0.8.1 interface and styling at user request. The multi-camera workspace button is now in the main header for easier access. All v0.8.1 features are retained.
+
+### v0.9.0.2 — Multi-camera resize fix
+Camera name, source and preset controls retain their preferred height. Feed pixmaps no longer dictate tile size; the workspace scrolls if controls cannot fit vertically. Original styling retained.
