@@ -19,6 +19,7 @@ from event_log import EventLog
 from settings import Settings
 from performance import SystemMonitor, PerformancePanel
 from face_analysis import FaceAnalysis, FaceTracks, mask_faces
+from face_quality import quality
 
 STYLE = '''
 QWidget {background:#0c111b;color:#e5ebf5;font:13px 'Segoe UI';}
@@ -89,7 +90,7 @@ class CameraWorker(QThread):
             moving = 0
             inference_ms = None
             face_detector=None;faces=[];face_error='';face_failed=False
-            face_tracks=FaceTracks();face_rows=[];face_active=False
+            face_tracks=FaceTracks();face_rows=[];face_active=False;face_counter=0
             self.status.emit('Tracking active')
             while self.running:
                 if self.paused:
@@ -155,6 +156,7 @@ class CameraWorker(QThread):
                 for obj in visible:
                     obj['speed_unit']=self.units
                 drawn = annotate(base, visible, self.config.trails, self.config.focus_id, self.config.box_width, self.config.labels, self.config.palette)
+                face_ms=None;quality_rows=[]
                 privacy=self.config.face_privacy if not getattr(self,'disable_faces',False) else 'Normal'
                 if changed and face_active:
                     face_tracks=FaceTracks();self.config.face_focus=None
@@ -163,8 +165,14 @@ class CameraWorker(QThread):
                     if not face_failed:
                         try:
                             if face_detector is None:face_detector=FaceAnalysis()
-                            faces=face_detector.detect(frame,self.config.face_confidence)
-                            face_rows=face_tracks.update(faces,video_time if video_time is not None else tick)
+                            face_counter+=1
+                            interval=1 if privacy!='Normal' else max(1,min(5,int(self.config.face_interval)+getattr(self,'face_auto_extra',0)))
+                            if changed or not faces or face_counter%interval==0 or privacy!='Normal':
+                                started=time.perf_counter()
+                                faces=face_detector.detect(frame,self.config.face_confidence,640 if privacy!='Normal' else int(self.config.face_resolution))
+                                face_ms=(time.perf_counter()-started)*1000
+                                face_rows=face_tracks.update(faces,video_time if video_time is not None else tick)
+                                if self.config.face_quality and privacy=='Normal':quality_rows=[(t['id'],*quality(frame,face)) for t,face in zip(face_rows,faces)]
                             mask_faces(drawn,faces,privacy,self.config.face_strength,self.config.face_padding)
                             face_detector.draw(drawn,faces,self.config.face_landmarks and privacy=='Normal',face_rows,self.config.face_ids,self.config.face_trails,self.config.face_focus)
                         except Exception as exc:
@@ -202,7 +210,7 @@ class CameraWorker(QThread):
                 rgb = cv2.cvtColor(drawn, cv2.COLOR_BGR2RGB)
                 qimg = QImage(rgb.data,w,h,3*w,QImage.Format.Format_RGB888).copy()
                 self.frame_ready.emit(qimg, {
-                    'analytics_summary': analytics.summary(), 'inference_ms': inference_ms, 'faces':len(faces), 'face_error':face_error, 'face_stats':(face_tracks.total,face_tracks.peak,[(t['id'],t['confidence'],t['duration']) for t in face_rows]),
+                    'analytics_summary': analytics.summary(), 'inference_ms': inference_ms, 'faces':len(faces), 'face_ms':face_ms, 'face_quality_rows':quality_rows, 'face_error':face_error, 'face_stats':(face_tracks.total,face_tracks.peak,[(t['id'],t['confidence'],t['duration']) for t in face_rows]),
                     'position': i/source_fps if self.video_path else 0, 'total_seconds': total/source_fps if total else 0,
                     'fps': fps, 'objects':len(visible), 'rows': [dict(o) for o in visible], 'elapsed': time.monotonic()-started, 'moving': moving, 'peak': peak, 'stationary': len(detections)-moving,
                     'people':sum(o['class']=='person' for o in detections),
@@ -533,6 +541,7 @@ class MainWindow(QMainWindow):
 
     def render(self,image,counts):
         self.performance.update_counts(counts)
+        counts.pop('face_ms',None);counts.pop('face_quality_rows',[])
         faces=counts.pop('faces',0);error=counts.pop('face_error','')
         total,peak,rows=counts.pop('face_stats',(0,0,[]))
         self.face_status.setText('Face detection error: '+error if error else f'Faces: {faces} | Tracks: {total} | Peak: {peak}' if self.config.face_enabled or self.config.face_privacy!='Normal' else 'Faces: off')
