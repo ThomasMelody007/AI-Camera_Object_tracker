@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.6.2] - 2026-11-29
+### Added
+- Live orientation, AI enable and multi-camera detection settings without reopening capture; single-camera rotation and AI toggle.
+### Notes
+- Orientation/AI changes reset tracking, event history and spatial calibration. Dimension changes end recordings. Capture source/resolution/FPS and processor remain restart-only. Runtime testing pending.
+
 ## [0.6.1] - 2026-11-29
 ### Added
 - Per-camera orientation, capture and detection settings, AI-off mode, display zoom, screenshots, enlarge and start-visible controls; profile persistence.

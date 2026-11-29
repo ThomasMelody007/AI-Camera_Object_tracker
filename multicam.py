@@ -40,27 +40,37 @@ class Tile(QWidget):
         expand=QPushButton('Enlarge');expand.clicked.connect(lambda:self.enlarge.emit(self.index));extras.addWidget(expand)
         self.timer=QTimer(self);self.timer.setSingleShot(True);self.timer.timeout.connect(self.start)
         self.controls(False)
+        self.heat.toggled.connect(self.apply_live);self.preset.currentTextChanged.connect(self.apply_live)
     def profile(self):
         return dict(name=self.name.text(),source=self.source.text(),preset=self.preset.currentText(),heat=self.heat.isChecked(),retry=self.retry.isChecked(),options=dict(self.options))
     def edit_settings(self):
-        dialog=QDialog(self);dialog.setWindowTitle('Camera settings — stop and restart to apply');form=QFormLayout(dialog)
+        dialog=QDialog(self);dialog.setWindowTitle('Camera settings — live on OK');form=QFormLayout(dialog)
         fields={}
         for key,label,values in [('flip','Flip',['Off','Horizontal','Vertical','Both']),('rotation','Rotation (degrees)',['0','90','180','270']),('resolution','Requested resolution',['640x480','1280x720','1920x1080']),('category','Object filter',['All','People','Vehicles','Animals']),('palette','Box colour',['Default','Cyan','Green','Magenta']),('zoom','Display zoom',['1x','1.5x','2x','3x'])]:
             w=QComboBox();w.addItems(values);w.setCurrentText(str(self.options[key]));fields[key]=w;form.addRow(label,w)
+            if key=='resolution' and self.worker and self.worker.isRunning():w.setEnabled(False)
         fps=QSpinBox();fps.setRange(5,120);fps.setValue(int(self.options['fps']));form.addRow('Requested FPS',fps)
+        if self.worker and self.worker.isRunning():fps.setEnabled(False)
+        form.addRow(QLabel('Resolution and capture FPS require a stopped feed.'))
         conf=QDoubleSpinBox();conf.setRange(0.1,0.95);conf.setSingleStep(0.05);conf.setValue(float(self.options['confidence']));form.addRow('Confidence',conf)
         checks={}
         for key,label in [('trails','Movement trails'),('labels','Labels'),('ai_enabled','AI detection')]:
             w=QCheckBox();w.setChecked(bool(self.options[key]));checks[key]=w;form.addRow(label,w)
         buttons=QDialogButtonBox(QDialogButtonBox.StandardButton.Ok|QDialogButtonBox.StandardButton.Cancel);buttons.accepted.connect(dialog.accept);buttons.rejected.connect(dialog.reject);form.addRow(buttons)
         if dialog.exec():
-            self.options.update({k:w.currentText() for k,w in fields.items()});self.options.update({k:w.isChecked() for k,w in checks.items()});self.options.update(fps=fps.value(),confidence=conf.value());self.rescale()
+            self.options.update({k:w.currentText() for k,w in fields.items()});self.options.update({k:w.isChecked() for k,w in checks.items()});self.options.update(fps=fps.value(),confidence=conf.value());self.apply_live();self.rescale()
+    def apply_live(self,*args):
+        if not self.worker or not self.worker.isRunning():return
+        cfg=self.worker.config
+        for key in ('flip','rotation','confidence','category','palette','trails','labels','ai_enabled'):setattr(cfg,key,self.options[key])
+        cfg.heatmap=self.heat.isChecked()
+        cfg.imgsz,cfg.process_every={'Lightweight':(320,3),'Balanced':(416,1),'High accuracy':(640,1)}[self.preset.currentText()]
     def snapshot(self):
         if self.image is None:return
         path,_=QFileDialog.getSaveFileName(self,'Save screenshot','camera.png','PNG (*.png)')
         if path:self.status.setText('Screenshot saved' if self.image.save(path) else 'Screenshot failed')
     def controls(self,active):
-        self.go.setEnabled(not active);self.source.setEnabled(not active);self.preset.setEnabled(not active)
+        self.go.setEnabled(not active);self.source.setEnabled(not active)
         for w in (self.pause,self.stop,self.record):w.setEnabled(active)
     def start(self):
         if self.worker and self.worker.isRunning():return
@@ -78,6 +88,7 @@ class Tile(QWidget):
         self.controls(True);self.worker.start()
     def render(self,image,counts):
         self.image=image;self.count=counts['objects']
+        if self.worker and not self.worker.recording:self.record.setText('Record')
         self.status.setText(f"Online | {counts['fps']:.1f} FPS | {self.count} objects")
         self.rescale()
     def rescale(self):

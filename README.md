@@ -2,11 +2,13 @@
 
 A Windows-first, Python desktop application for **real-time AI object detection and multi-object tracking** using Ultralytics YOLO, ByteTrack, OpenCV, and PySide6. The application displays object classes, confidences, persistent (best-effort) tracking IDs, trails, directions, and visible durations.
 
-> **Current status:** v0.6.1 multi-camera workspace. New multi-camera code has not been runtime tested, but Windows webcam, GUI, and real-model end-to-end testing must be completed on a user's device. Do not treat it as production-validated software yet.
+> **Current status:** v0.6.2 multi-camera workspace. New multi-camera code has not been runtime tested, but Windows webcam, GUI, and real-model end-to-end testing must be completed on a user's device. Do not treat it as production-validated software yet.
 
-## Features in v0.6.1
+## Features in v0.6.2
 
-- Each multi-camera tile has Settings: flip, rotation, requested resolution/FPS, confidence, category, palette, trails, labels, AI enable and display-only centre zoom. Stop and restart the feed to apply capture/inference settings. AI-off skips model loading. Network cameras may ignore requested capture settings.
+- Live flip, rotation and AI toggle in both workspaces; multi-camera confidence, filters, palette, trails, labels, presets and heatmap apply without disconnecting. Orientation or AI state changes reset tracking, event history, heatmap and spatial calibration and may briefly interrupt processing while the model reloads. Rotation that changes frame dimensions ends an active recording to protect the file. Source, capture resolution/FPS and processor changes still require stopping. Runtime testing pending.
+
+- Each multi-camera tile has Settings: flip, rotation, requested resolution/FPS, confidence, category, palette, trails, labels, AI enable and display-only centre zoom. Press OK to apply live settings; resolution and requested capture FPS require stopping the feed. AI-off skips model loading. Network cameras may ignore requested capture settings.
 - Screenshot saves full annotated frame; double-click or Enlarge switches to individual view; Start visible starts nonempty visible sources. Save profiles persists these options. Spatial calibration, zones and system CPU/RAM monitoring remain deferred.
 
 - Open multi-camera workspace from the main settings panel. Four independent live camera workers, single/dual/quad views, independent start/pause/stop, presets, heatmaps and recording. Hidden feeds continue running; stop unused feeds to save resources.
@@ -33,7 +35,7 @@ A Windows-first, Python desktop application for **real-time AI object detection 
 - Live confidence, inference size, processing interval, trails, label visibility and box thickness controls.
 - Lightweight, Balanced and High accuracy presets; fullscreen window and elapsed session timer.
 
-- Camera & Source > Flip video: Off, Horizontal (mirror), Vertical, or Both (180 degrees). Stop tracking before changing the setting, then start again. The selected orientation applies to detection, trails, screenshots and recordings and is saved locally.
+- Camera & Source > Flip video: Off, Horizontal (mirror), Vertical, or Both (180 degrees). Change orientation live; tracking and calibration reset. The selected orientation applies to detection, trails, screenshots and recordings and is saved locally.
 - Windows webcam index (`0`, `1`, etc.) and HTTP(S)/RTSP/RTMP stream source; camera index scanning
 - YOLO26 nano default (model weights downloaded on first use), CPU by default, optional CUDA device `0`
 - ByteTrack identities, class/ID/confidence/bounding box annotations

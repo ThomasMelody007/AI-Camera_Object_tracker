@@ -61,7 +61,8 @@ class CameraWorker(QThread):
         capture = None
         try:
             self.status.emit('Loading model; the first run may download weights...')
-            detector = Detector(self.config.model, self.config.device) if self.config.ai_enabled else None
+            detector = None
+            applied = None
             self.status.emit('Opening camera...')
             if self.video_path:
                 capture = cv2.VideoCapture(self.video_path)
@@ -97,15 +98,27 @@ class CameraWorker(QThread):
                         self.completed = not total or i >= total
                         break
                     raise RuntimeError('Camera stopped providing frames. Check the source or network connection.')
+                # Snapshot orientation and AI state once per frame.
+                current = (self.config.flip,self.config.rotation,self.config.ai_enabled)
+                changed = current != applied
+                if changed:
+                    if applied is not None:
+                        self.analytics_spec=None
+                        self.config.focus_id=None
+                        motion=Movement();analytics=Analytics();heat.fill(0)
+                        detections=[];moving=0;peak=0
+                        self.events=EventLog()
+                    detector=Detector(self.config.model,self.config.device) if current[2] else None
+                    applied=current
                 # Transform before inference so boxes, trails and text stay aligned.
-                flip_code = {'Horizontal': 1, 'Vertical': 0, 'Both': -1}.get(self.config.flip)
+                flip_code = {'Horizontal': 1, 'Vertical': 0, 'Both': -1}.get(current[0])
                 if flip_code is not None:
                     frame = cv2.flip(frame, flip_code)
-                rotation = {'90':cv2.ROTATE_90_CLOCKWISE,'180':cv2.ROTATE_180,'270':cv2.ROTATE_90_COUNTERCLOCKWISE}.get(self.config.rotation)
+                rotation = {'90':cv2.ROTATE_90_CLOCKWISE,'180':cv2.ROTATE_180,'270':cv2.ROTATE_90_COUNTERCLOCKWISE}.get(current[1])
                 if rotation is not None:frame=cv2.rotate(frame,rotation)
                 i += 1
                 video_time = (i-1)/source_fps if self.video_path else None
-                if i == 1 or i % self.config.process_every == 0:
+                if changed or i == 1 or i % self.config.process_every == 0:
                     detections = detector.track(frame, self.config.confidence, self.config.imgsz) if detector else []
                     expired = motion.update(detections, now=video_time)
                     analytics.update(detections, video_time if video_time is not None else tick, frame.shape, self.analytics_spec)
@@ -138,9 +151,13 @@ class CameraWorker(QThread):
                 fps = 1/max(now-previous, 1e-6)
                 previous = now
                 h,w,_ = drawn.shape
+                if self.recording and self.writer is not None and getattr(self,'writer_size',None)!=(w,h):
+                    self.writer.release();self.writer=None;self.recording=False;self.record_path=None
+                    self.status.emit('Recording ended: frame dimensions changed. Start a new recording.')
                 if self.recording and self.writer is None and self.record_path:
                     codec = cv2.VideoWriter_fourcc(*'mp4v')
                     self.writer = cv2.VideoWriter(self.record_path, codec, float(source_fps), (w, h))
+                    self.writer_size=(w,h)
                     if not self.writer.isOpened():
                         self.writer.release()
                         self.writer = None
@@ -248,7 +265,7 @@ class MainWindow(QMainWindow):
         grid.addWidget(QLabel('Requested FPS'),5,0);grid.addWidget(self.camera_fps,5,1)
         self.flip = QComboBox();self.flip.addItems(['Off','Horizontal','Vertical','Both'])
         self.flip.setCurrentText(self.config.flip)
-        self.flip.setToolTip('Applied when tracking starts; stop and restart to change orientation.')
+        self.flip.setToolTip('Changes live; resets tracking and calibration.')
         grid.addWidget(QLabel('Flip video'),6,0);grid.addWidget(self.flip,6,1)
         self.mode=QComboBox();self.mode.addItems(['Live camera','Video file'])
         self.file=QLineEdit();self.file.setReadOnly(True)
@@ -259,6 +276,8 @@ class MainWindow(QMainWindow):
         grid.addWidget(self.file,8,0,1,2);grid.addWidget(self.browse,9,0,1,2)
         grid.addWidget(QLabel('Playback speed'),10,0);grid.addWidget(self.speed,10,1)
         grid.addWidget(self.export_video,11,0,1,2)
+        self.rotation=QComboBox();self.rotation.addItems(['0','90','180','270']);self.rotation.setCurrentText(self.config.rotation)
+        grid.addWidget(QLabel('Rotation (degrees)'),12,0);grid.addWidget(self.rotation,12,1)
         self.mode.currentTextChanged.connect(self.mode_changed)
         self.mode_changed()
         right.addWidget(group)
@@ -292,6 +311,8 @@ class MainWindow(QMainWindow):
         self.palette.currentTextChanged.connect(self.live_settings)
         form.addWidget(self.heatmap,10,0,1,2)
         form.addWidget(QLabel('Box colour'),11,0);form.addWidget(self.palette,11,1)
+        self.ai_enabled=QCheckBox('AI detection');self.ai_enabled.setChecked(self.config.ai_enabled);form.addWidget(self.ai_enabled,12,0,1,2)
+        for signal in (self.flip.currentTextChanged,self.rotation.currentTextChanged,self.ai_enabled.toggled,self.logs.toggled):signal.connect(self.live_settings)
         right.addWidget(detection)
         geo=QGroupBox('SPATIAL ANALYTICS');g=QVBoxLayout(geo)
         self.geo_mode=QComboBox();self.geo_mode.addItems(['Calibration','Crossing line','Detection zone']);g.addWidget(self.geo_mode)
@@ -358,6 +379,11 @@ class MainWindow(QMainWindow):
         if path:self.file.setText(path);self.mode.setCurrentText('Video file')
 
     def live_settings(self,*args):
+        old=(self.config.flip,self.config.rotation,self.config.ai_enabled)
+        self.config.flip=self.flip.currentText();self.config.rotation=self.rotation.currentText();self.config.ai_enabled=self.ai_enabled.isChecked()
+        self.config.log_events=self.logs.isChecked()
+        if old!=(self.config.flip,self.config.rotation,self.config.ai_enabled):
+            self.pick_mode=None;self.pick_points=[]
         self.config.heatmap=self.heatmap.isChecked()
         self.config.palette=self.palette.currentText()
         self.config.category=self.category.currentText()
@@ -426,7 +452,7 @@ class MainWindow(QMainWindow):
         self.worker.error.connect(self.show_error)
         self.worker.finished.connect(self.finished)
         self.start.setEnabled(False);self.stop.setEnabled(True);self.pause.setEnabled(True);self.record.setEnabled(True)
-        self.flip.setEnabled(False)
+        for widget in (self.source,self.width,self.height,self.camera_fps,self.device):widget.setEnabled(False)
         self.worker.start()
 
     def stop_worker(self):
@@ -435,7 +461,7 @@ class MainWindow(QMainWindow):
             self.message.setText('Stopping camera...')
 
     def finished(self):
-        self.flip.setEnabled(True)
+        for widget in (self.source,self.width,self.height,self.camera_fps,self.device):widget.setEnabled(True)
         self.mode.setEnabled(True);self.mode_changed()
         self.start.setEnabled(True);self.stop.setEnabled(False);self.pause.setEnabled(False);self.record.setEnabled(False)
         self.pause.setText('PAUSE');self.record.setText('Start recording')
@@ -447,6 +473,7 @@ class MainWindow(QMainWindow):
 
     def render(self,image,counts):
         self.zone_summary.setText(counts.pop('analytics_summary',''))
+        if self.worker and not self.worker.recording:self.record.setText('Start recording')
         pos=counts.pop('position',0);total=counts.pop('total_seconds',0)
         if self.worker and self.worker.video_path:
             self.progress.setRange(0,1000 if total else 0)
