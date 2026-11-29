@@ -369,6 +369,11 @@ class MainWindow(QMainWindow):
         self.face_padding=QSpinBox();self.face_padding.setRange(0,100);self.face_padding.setValue(self.config.face_padding);self.face_padding.setSuffix('%');face_layout.addWidget(QLabel('Extra coverage per side'));face_layout.addWidget(self.face_padding)
         warning=QLabel('Privacy modes force face detection on. Missed faces may remain visible. Review exports before sharing.');warning.setWordWrap(True);face_layout.addWidget(warning)
         for signal in (self.face_privacy.currentTextChanged,self.face_strength.valueChanged,self.face_padding.valueChanged):signal.connect(self.face_settings)
+        self.face_quality=QCheckBox('Image quality analysis');self.face_quality.setChecked(self.config.face_quality);face_layout.addWidget(self.face_quality)
+        self.face_resolution=QComboBox();self.face_resolution.addItems(['320','480','640']);self.face_resolution.setCurrentText(self.config.face_resolution);face_layout.addWidget(QLabel('Face input longest side'));face_layout.addWidget(self.face_resolution)
+        self.face_interval=QComboBox();self.face_interval.addItems(['1','2','3','5']);self.face_interval.setCurrentText(self.config.face_interval);face_layout.addWidget(QLabel('Face detection every N frames'));face_layout.addWidget(self.face_interval)
+        self.face_quality_status=QLabel('Quality: off');self.face_quality_status.setWordWrap(True);face_layout.addWidget(self.face_quality_status)
+        for signal in (self.face_quality.toggled,self.face_resolution.currentTextChanged,self.face_interval.currentTextChanged):signal.connect(self.face_settings)
         self.face_status=QLabel('Faces: off');self.face_status.setWordWrap(True);face_layout.addWidget(self.face_status)
         for signal in (self.face_enabled.toggled,self.face_confidence.valueChanged,self.face_landmarks.toggled):signal.connect(self.face_settings)
         right.addWidget(face)
@@ -441,6 +446,7 @@ class MainWindow(QMainWindow):
         if item:self.config.face_focus=int(item.text())
 
     def face_settings(self,*args):
+        self.config.face_quality=self.face_quality.isChecked();self.config.face_resolution=self.face_resolution.currentText();self.config.face_interval=self.face_interval.currentText()
         self.config.face_privacy=self.face_privacy.currentText();self.config.face_strength=self.face_strength.value();self.config.face_padding=self.face_padding.value()
         self.config.face_ids=self.face_ids.isChecked();self.config.face_trails=self.face_trails.isChecked()
         self.config.face_enabled=self.face_enabled.isChecked();self.config.face_confidence=self.face_confidence.value();self.config.face_landmarks=self.face_landmarks.isChecked()
@@ -541,7 +547,9 @@ class MainWindow(QMainWindow):
 
     def render(self,image,counts):
         self.performance.update_counts(counts)
-        counts.pop('face_ms',None);counts.pop('face_quality_rows',[])
+        face_ms=counts.pop('face_ms',None);quality_rows=counts.pop('face_quality_rows',[])
+        if face_ms is not None:self.face_quality_status.setText(f'YuNet {face_ms:.1f} ms | '+(' | '.join(f'#{i}: {o}/100 (Sharp {a}, Light {b}, Size {c}, Alignment {d})' for i,o,a,b,c,d in quality_rows) or 'Quality: no sample'))
+        elif not self.config.face_enabled or self.config.face_privacy!='Normal':self.face_quality_status.setText('Quality: off')
         faces=counts.pop('faces',0);error=counts.pop('face_error','')
         total,peak,rows=counts.pop('face_stats',(0,0,[]))
         self.face_status.setText('Face detection error: '+error if error else f'Faces: {faces} | Tracks: {total} | Peak: {peak}' if self.config.face_enabled or self.config.face_privacy!='Normal' else 'Faces: off')

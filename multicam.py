@@ -16,7 +16,7 @@ class Tile(QWidget):
     def __init__(self,index,profile):
         super().__init__()
         self.index=index
-        self.options=dict(flip='Off',rotation='0',resolution='1280x720',fps=30,confidence=0.35,category='All',palette='Default',trails=True,labels=True,ai_enabled=True,zoom='1x',face_enabled=False,face_confidence=.75,face_landmarks=False,face_ids=True,face_trails=False,face_privacy='Normal',face_strength=80,face_padding=30)
+        self.options=dict(flip='Off',rotation='0',resolution='1280x720',fps=30,confidence=0.35,category='All',palette='Default',trails=True,labels=True,ai_enabled=True,zoom='1x',face_enabled=False,face_confidence=.75,face_landmarks=False,face_ids=True,face_trails=False,face_privacy='Normal',face_strength=80,face_padding=30,face_quality=False,face_resolution='640',face_interval='1')
         self.options.update({k:v for k,v in profile.get('options',{}).items() if k in self.options} if isinstance(profile.get('options'),dict) else {})
         self.geometry=profile.get('geometry');self.pick_mode=None;self.points=[];self.geometry_key=profile.get('geometry_key');self.units=profile.get('units','mph')
         self.worker=None;self.image=None;self.count=0;self.wanted=False;self.face_count=0;self.face_rows=[]
@@ -71,9 +71,11 @@ class Tile(QWidget):
         for key,label in [('trails','Movement trails'),('labels','Labels'),('ai_enabled','AI detection')]:
             w=QCheckBox();w.setChecked(bool(self.options[key]));checks[key]=w;forms['Detection'].addRow(label,w)
         ff=forms['Face Analysis']
-        for key,label in [('face_enabled','Enable face detection'),('face_landmarks','Facial landmarks'),('face_ids','Temporary IDs'),('face_trails','Movement trails')]:
+        for key,label in [('face_enabled','Enable face detection'),('face_landmarks','Facial landmarks'),('face_ids','Temporary IDs'),('face_trails','Movement trails'),('face_quality','Image quality analysis')]:
             w=QCheckBox();w.setChecked(bool(self.options[key]));checks[key]=w;ff.addRow(label,w)
         privacy=QComboBox();privacy.addItems(['Normal','Blur','Pixelate','Blackout']);privacy.setCurrentText(self.options['face_privacy']);fields['face_privacy']=privacy;ff.addRow('Privacy mode',privacy)
+        for key,label,values in [('face_resolution','Face input longest side',['320','480','640']),('face_interval','Detect every N frames',['1','2','3','5'])]:
+            w=QComboBox();w.addItems(values);w.setCurrentText(self.options[key]);fields[key]=w;ff.addRow(label,w)
         face_conf=QDoubleSpinBox();face_conf.setRange(.30,.95);face_conf.setSingleStep(.05);face_conf.setValue(self.options['face_confidence']);ff.addRow('Face confidence',face_conf)
         strength=QSpinBox();strength.setRange(10,100);strength.setValue(self.options['face_strength']);strength.setSuffix('%');ff.addRow('Mask strength',strength)
         padding=QSpinBox();padding.setRange(0,100);padding.setValue(self.options['face_padding']);padding.setSuffix('%');ff.addRow('Extra coverage per side',padding)
@@ -140,7 +142,7 @@ class Tile(QWidget):
         if not self.worker or not self.worker.isRunning():return
         cfg=self.worker.config
         if (cfg.flip,cfg.rotation,cfg.ai_enabled)!=(self.options['flip'],self.options['rotation'],self.options['ai_enabled']):self.clear_geometry()
-        for key in ('flip','rotation','confidence','category','palette','trails','labels','ai_enabled','face_enabled','face_confidence','face_landmarks','face_ids','face_trails','face_privacy','face_strength','face_padding'):setattr(cfg,key,self.options[key])
+        for key in ('flip','rotation','confidence','category','palette','trails','labels','ai_enabled','face_enabled','face_confidence','face_landmarks','face_ids','face_trails','face_privacy','face_strength','face_padding','face_quality','face_resolution','face_interval'):setattr(cfg,key,self.options[key])
         cfg.heatmap=self.heat.isChecked()
         cfg.imgsz,cfg.process_every={'Lightweight':(320,3),'Balanced':(416,1),'High accuracy':(640,1)}[self.preset.currentText()]
     def snapshot(self):
@@ -156,7 +158,7 @@ class Tile(QWidget):
         cfg=Settings.load();cfg.source=self.source.text().strip();cfg.focus_id=None;cfg.category='All';cfg.heatmap=self.heat.isChecked()
         cfg.width,cfg.height=map(int,self.options['resolution'].split('x'))
         cfg.camera_fps=self.options['fps'];cfg.log_events=False
-        for key in ('flip','rotation','confidence','category','palette','trails','labels','ai_enabled','face_enabled','face_confidence','face_landmarks','face_ids','face_trails','face_privacy','face_strength','face_padding'):setattr(cfg,key,self.options[key])
+        for key in ('flip','rotation','confidence','category','palette','trails','labels','ai_enabled','face_enabled','face_confidence','face_landmarks','face_ids','face_trails','face_privacy','face_strength','face_padding','face_quality','face_resolution','face_interval'):setattr(cfg,key,self.options[key])
         cfg.imgsz,cfg.process_every={'Lightweight':(320,3),'Balanced':(416,1),'High accuracy':(640,1)}[self.preset.currentText()]
         self.worker=CameraWorker(cfg)
         cfg.face_focus=None
@@ -179,6 +181,9 @@ class Tile(QWidget):
         ms=counts.get('inference_ms');timing=f'{ms:.1f} ms' if ms is not None else 'AI off / waiting'
         self.status.setText(f"Online | {counts['fps']:.1f} FPS | {self.count} visible | {timing}")
         self.stats.setText(f"People {counts['people']} | Vehicles {counts['vehicles']} | Moving {counts['moving']} | Stationary {counts['stationary']} | Peak {counts['peak']} | Unique {counts['unique']}")
+        ms=counts.get('face_ms');quality_rows=counts.get('face_quality_rows',[])
+        if ms is not None:self.face_status.setText(self.face_status.text()+f' | YuNet {ms:.1f} ms')
+        if quality_rows:self.face_status.setText(self.face_status.text()+' | '+', '.join(f'#{row[0]} quality {row[1]}/100' for row in quality_rows))
         if not self.pick_mode and self.geometry:self.spatial.setText(counts.get('analytics_summary',''))
         self.rescale()
     def rescale(self):
