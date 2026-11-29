@@ -17,6 +17,7 @@ from analytics import Analytics
 from tracker import annotate, VEHICLES
 from event_log import EventLog
 from settings import Settings
+from performance import SystemMonitor
 
 STYLE = '''
 QWidget {background:#0c111b;color:#e5ebf5;font:13px 'Segoe UI';}
@@ -84,6 +85,7 @@ class CameraWorker(QThread):
             heat = np.zeros((90,160), dtype=np.float32)
             peak = 0
             moving = 0
+            inference_ms = None
             self.status.emit('Tracking active')
             while self.running:
                 if self.paused:
@@ -119,7 +121,9 @@ class CameraWorker(QThread):
                 i += 1
                 video_time = (i-1)/source_fps if self.video_path else None
                 if changed or i == 1 or i % self.config.process_every == 0:
+                    inference_start=time.perf_counter()
                     detections = detector.track(frame, self.config.confidence, self.config.imgsz) if detector else []
+                    inference_ms=(time.perf_counter()-inference_start)*1000 if detector else None
                     expired = motion.update(detections, now=video_time)
                     analytics.update(detections, video_time if video_time is not None else tick, frame.shape, self.analytics_spec)
                     moving = sum(o['direction'] != 'Stationary' for o in detections)
@@ -174,7 +178,7 @@ class CameraWorker(QThread):
                 rgb = cv2.cvtColor(drawn, cv2.COLOR_BGR2RGB)
                 qimg = QImage(rgb.data,w,h,3*w,QImage.Format.Format_RGB888).copy()
                 self.frame_ready.emit(qimg, {
-                    'analytics_summary': analytics.summary(),
+                    'analytics_summary': analytics.summary(), 'inference_ms': inference_ms,
                     'position': i/source_fps if self.video_path else 0, 'total_seconds': total/source_fps if total else 0,
                     'fps': fps, 'objects':len(visible), 'rows': [dict(o) for o in visible], 'elapsed': time.monotonic()-started, 'moving': moving, 'peak': peak, 'stationary': len(detections)-moving,
                     'people':sum(o['class']=='person' for o in detections),
@@ -214,6 +218,8 @@ class MainWindow(QMainWindow):
         header = QLabel('AI CAMERA  /  LIVE OBJECT TRACKING')
         header.setStyleSheet('font-size:20px;font-weight:800;color:#6ee7c0;padding:7px;')
         left.addWidget(header)
+        left.addWidget(SystemMonitor())
+        self.inference_label=QLabel('Inference: —');left.addWidget(self.inference_label)
         self.video = QLabel('Select a camera and press START TRACKING')
         self.video.mousePressEvent=self.pick_point
         self.pick_points=[];self.pick_mode=None
@@ -461,6 +467,7 @@ class MainWindow(QMainWindow):
             self.message.setText('Stopping camera...')
 
     def finished(self):
+        self.inference_label.setText('Inference: —')
         for widget in (self.source,self.width,self.height,self.camera_fps,self.device):widget.setEnabled(True)
         self.mode.setEnabled(True);self.mode_changed()
         self.start.setEnabled(True);self.stop.setEnabled(False);self.pause.setEnabled(False);self.record.setEnabled(False)
@@ -473,6 +480,8 @@ class MainWindow(QMainWindow):
 
     def render(self,image,counts):
         self.zone_summary.setText(counts.pop('analytics_summary',''))
+        ms=counts.pop('inference_ms',None)
+        self.inference_label.setText(f'Last AI tracking call: {ms:.1f} ms' if ms is not None else 'AI tracking: off / waiting')
         if self.worker and not self.worker.recording:self.record.setText('Start recording')
         pos=counts.pop('position',0);total=counts.pop('total_seconds',0)
         if self.worker and self.worker.video_path:

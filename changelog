@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.3] - 2026-11-29
+### Added
+- System CPU/RAM monitoring in both workspaces, per-feed AI tracking call timing and multi-camera statistics.
+- Multi-camera settings tabs: Camera, Detection and Performance.
+### Notes
+- New psutil dependency; run install.bat. Single-camera settings layout unchanged. Spatial controls and automatic optimisation deferred. Runtime testing pending.
+
 ## [0.6.2] - 2026-11-29
 ### Added
 - Live orientation, AI enable and multi-camera detection settings without reopening capture; single-camera rotation and AI toggle.

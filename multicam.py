@@ -2,9 +2,10 @@
 import json
 from pathlib import Path
 from PySide6.QtCore import Qt,QTimer,Signal
-from PySide6.QtWidgets import QMainWindow,QWidget,QGridLayout,QVBoxLayout,QHBoxLayout,QPushButton,QLabel,QLineEdit,QComboBox,QCheckBox,QFileDialog,QDialog,QFormLayout,QSpinBox,QDoubleSpinBox,QDialogButtonBox
+from PySide6.QtWidgets import QMainWindow,QWidget,QGridLayout,QVBoxLayout,QHBoxLayout,QPushButton,QLabel,QLineEdit,QComboBox,QCheckBox,QFileDialog,QDialog,QFormLayout,QSpinBox,QDoubleSpinBox,QDialogButtonBox,QTabWidget
 from interface import CameraWorker,STYLE
 from settings import Settings
+from performance import SystemMonitor
 
 PROFILE=Path.home()/'.ai_camera_tracker'/'cameras.json'
 
@@ -28,6 +29,7 @@ class Tile(QWidget):
         self.feed=QLabel('Offline');self.feed.setAlignment(Qt.AlignmentFlag.AlignCenter);self.feed.setMinimumSize(160,100);layout.addWidget(self.feed,1)
         self.feed.mouseDoubleClickEvent=lambda event:self.enlarge.emit(self.index)
         self.status=QLabel('Offline');layout.addWidget(self.status)
+        self.stats=QLabel('No active statistics');self.stats.setWordWrap(True);layout.addWidget(self.stats)
         row=QHBoxLayout();layout.addLayout(row)
         self.go=QPushButton('Start');self.go.clicked.connect(self.start)
         self.pause=QPushButton('Pause');self.pause.clicked.connect(self.toggle_pause)
@@ -44,21 +46,28 @@ class Tile(QWidget):
     def profile(self):
         return dict(name=self.name.text(),source=self.source.text(),preset=self.preset.currentText(),heat=self.heat.isChecked(),retry=self.retry.isChecked(),options=dict(self.options))
     def edit_settings(self):
-        dialog=QDialog(self);dialog.setWindowTitle('Camera settings — live on OK');form=QFormLayout(dialog)
+        dialog=QDialog(self);dialog.setWindowTitle('Camera settings — live on OK');outer=QVBoxLayout(dialog);tabs=QTabWidget();outer.addWidget(tabs)
+        forms={}
+        for name in ('Camera','Detection','Performance'):
+            page=QWidget();forms[name]=QFormLayout(page);tabs.addTab(page,name)
+        form=forms['Camera']
         fields={}
         for key,label,values in [('flip','Flip',['Off','Horizontal','Vertical','Both']),('rotation','Rotation (degrees)',['0','90','180','270']),('resolution','Requested resolution',['640x480','1280x720','1920x1080']),('category','Object filter',['All','People','Vehicles','Animals']),('palette','Box colour',['Default','Cyan','Green','Magenta']),('zoom','Display zoom',['1x','1.5x','2x','3x'])]:
-            w=QComboBox();w.addItems(values);w.setCurrentText(str(self.options[key]));fields[key]=w;form.addRow(label,w)
+            w=QComboBox();w.addItems(values);w.setCurrentText(str(self.options[key]));fields[key]=w;forms['Detection' if key in ('category','palette') else 'Camera'].addRow(label,w)
             if key=='resolution' and self.worker and self.worker.isRunning():w.setEnabled(False)
-        fps=QSpinBox();fps.setRange(5,120);fps.setValue(int(self.options['fps']));form.addRow('Requested FPS',fps)
+        fps=QSpinBox();fps.setRange(5,120);fps.setValue(int(self.options['fps']));forms['Camera'].addRow('Requested FPS',fps)
         if self.worker and self.worker.isRunning():fps.setEnabled(False)
         form.addRow(QLabel('Resolution and capture FPS require a stopped feed.'))
-        conf=QDoubleSpinBox();conf.setRange(0.1,0.95);conf.setSingleStep(0.05);conf.setValue(float(self.options['confidence']));form.addRow('Confidence',conf)
+        conf=QDoubleSpinBox();conf.setRange(0.1,0.95);conf.setSingleStep(0.05);conf.setValue(float(self.options['confidence']));forms['Detection'].addRow('Confidence',conf)
         checks={}
         for key,label in [('trails','Movement trails'),('labels','Labels'),('ai_enabled','AI detection')]:
-            w=QCheckBox();w.setChecked(bool(self.options[key]));checks[key]=w;form.addRow(label,w)
-        buttons=QDialogButtonBox(QDialogButtonBox.StandardButton.Ok|QDialogButtonBox.StandardButton.Cancel);buttons.accepted.connect(dialog.accept);buttons.rejected.connect(dialog.reject);form.addRow(buttons)
+            w=QCheckBox();w.setChecked(bool(self.options[key]));checks[key]=w;forms['Detection'].addRow(label,w)
+        preset=QComboBox();preset.addItems(['Lightweight','Balanced','High accuracy']);preset.setCurrentText(self.preset.currentText());forms['Performance'].addRow('Preset',preset)
+        live=QLabel(self.status.text());forms['Performance'].addRow(live)
+        timer=QTimer(dialog);timer.timeout.connect(lambda:live.setText(self.status.text()));timer.start(500)
+        buttons=QDialogButtonBox(QDialogButtonBox.StandardButton.Ok|QDialogButtonBox.StandardButton.Cancel);buttons.accepted.connect(dialog.accept);buttons.rejected.connect(dialog.reject);outer.addWidget(buttons)
         if dialog.exec():
-            self.options.update({k:w.currentText() for k,w in fields.items()});self.options.update({k:w.isChecked() for k,w in checks.items()});self.options.update(fps=fps.value(),confidence=conf.value());self.apply_live();self.rescale()
+            self.options.update({k:w.currentText() for k,w in fields.items()});self.options.update({k:w.isChecked() for k,w in checks.items()});self.options.update(fps=fps.value(),confidence=conf.value());self.preset.setCurrentText(preset.currentText());self.apply_live();self.rescale()
     def apply_live(self,*args):
         if not self.worker or not self.worker.isRunning():return
         cfg=self.worker.config
@@ -90,6 +99,9 @@ class Tile(QWidget):
         self.image=image;self.count=counts['objects']
         if self.worker and not self.worker.recording:self.record.setText('Record')
         self.status.setText(f"Online | {counts['fps']:.1f} FPS | {self.count} objects")
+        ms=counts.get('inference_ms');timing=f'{ms:.1f} ms' if ms is not None else 'AI off / waiting'
+        self.status.setText(f"Online | {counts['fps']:.1f} FPS | {self.count} visible | {timing}")
+        self.stats.setText(f"People {counts['people']} | Vehicles {counts['vehicles']} | Moving {counts['moving']} | Stationary {counts['stationary']} | Peak {counts['peak']} | Unique {counts['unique']}")
         self.rescale()
     def rescale(self):
         if self.image is not None:
@@ -103,13 +115,13 @@ class Tile(QWidget):
         if self.worker:
             self.worker.paused=not self.worker.paused
             self.pause.setText('Resume' if self.worker.paused else 'Pause')
-            if self.worker.paused:self.status.setText('Paused');self.count=0
+            if self.worker.paused:self.status.setText('Paused');self.stats.setText('Paused');self.count=0
     def stop_feed(self):
         self.wanted=False;self.timer.stop()
         if self.worker:self.worker.stop()
         self.count=0
     def finished(self):
-        self.count=0;self.controls(False);self.pause.setText('Pause');self.record.setText('Record')
+        self.stats.setText('No active statistics');self.count=0;self.controls(False);self.pause.setText('Pause');self.record.setText('Record')
         if self.wanted and self.retry.isChecked() and self.source.text().startswith(('rtsp://','http://','https://','rtmp://')):
             self.status.setText('Reconnecting in 5 seconds');self.timer.start(5000);self.stop.setEnabled(True)
         else:self.status.setText('Offline')
@@ -129,6 +141,7 @@ class MultiWindow(QMainWindow):
             if not isinstance(profiles,list):profiles=[]
         except (OSError,ValueError):profiles=[]
         root=QWidget();self.setCentralWidget(root);layout=QVBoxLayout(root)
+        layout.addWidget(SystemMonitor())
         bar=QHBoxLayout();layout.addLayout(bar)
         self.summary=QLabel('Offline');bar.addWidget(self.summary)
         self.view=QComboBox();self.view.addItems(['Quad','Dual','Camera 1','Camera 2','Camera 3','Camera 4']);bar.addWidget(self.view)
