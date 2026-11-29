@@ -120,3 +120,6 @@ Temporary geometric face IDs, trails, selectable focus, current/peak counts and 
 
 ### v0.7.2 — Face Privacy Controls
 Single-camera and imported footage: Normal, Blur, Pixelate, Blackout, adjustable strength and extra coverage per side. Privacy modes force face detection on and suppress landmarks. Masks are applied before the annotated frame is displayed, saved as a screenshot or written to MP4. Detector errors black out the frame while privacy is selected; return to Normal with detection off then re-enable to retry. Missed detections can expose faces; review every export before sharing. Changes apply to subsequent frames only, not previously recorded footage. Multi-camera integration is deferred.
+
+### v0.7.2.1 — Blur Performance Fix
+Gaussian blur runs on a reduced face region (maximum 64 pixels on its longest side), then scales smoothly to the original mask size. Pixelation and blackout are unchanged. Privacy remains best-effort; review outputs.

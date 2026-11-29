@@ -84,8 +84,13 @@ def mask_faces(frame,faces,mode,strength=80,padding=30):
         roi=frame[y1:y2,x1:x2]
         if mode=='Blackout':roi[:]=0
         elif mode=='Blur':
-            sigma=max(2,min(roi.shape[:2])*max(10,strength)/250)
-            roi[:]=cv2.GaussianBlur(roi,(0,0),sigma)
+            rh,rw=roi.shape[:2]
+            scale=min(1.0,64/max(rh,rw))
+            sw,sh=max(1,round(rw*scale)),max(1,round(rh*scale))
+            small=cv2.resize(roi,(sw,sh),interpolation=cv2.INTER_AREA)
+            sigma=max(0.8,min(sh,sw)*max(10,min(100,strength))/250)
+            blurred=cv2.GaussianBlur(small,(0,0),sigma)
+            roi[:]=cv2.resize(blurred,(rw,rh),interpolation=cv2.INTER_LINEAR)
         elif mode=='Pixelate':
             cells=max(2,round(24-22*strength/100))
             small=cv2.resize(roi,(min(cells,roi.shape[1]),min(cells,roi.shape[0])),interpolation=cv2.INTER_AREA)
