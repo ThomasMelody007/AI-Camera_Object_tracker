@@ -308,7 +308,13 @@ class MainWindow(QMainWindow):
         self.record=QPushButton('Start recording');self.record.setEnabled(False);self.record.clicked.connect(self.toggle_record)
         self.export=QPushButton('Export CSV');self.export.clicked.connect(self.export_csv)
         for item in (self.start,self.pause,self.stop,self.snapshot,self.record,self.export):right.addWidget(item)
+        multi=QPushButton('Open multi-camera workspace');multi.clicked.connect(self.open_multi);right.addWidget(multi)
         right.addStretch()
+
+    def open_multi(self):
+        from multicam import MultiWindow
+        if not getattr(self,'multi_window',None):self.multi_window=MultiWindow()
+        self.multi_window.show();self.multi_window.raise_()
 
     def change_units(self,value):
         if self.worker:self.worker.units=value
@@ -502,6 +508,7 @@ class MainWindow(QMainWindow):
             self.message.setText(f'Exported {len(self.worker.events.events)} events to {path}')
 
     def closeEvent(self,event):
+        if getattr(self,'multi_window',None) and not self.multi_window.close():event.ignore();return
         if self.worker and self.worker.isRunning():
             self.worker.stop()
             if not self.worker.wait(5000):

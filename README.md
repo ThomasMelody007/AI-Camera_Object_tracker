@@ -2,9 +2,14 @@
 
 A Windows-first, Python desktop application for **real-time AI object detection and multi-object tracking** using Ultralytics YOLO, ByteTrack, OpenCV, and PySide6. The application displays object classes, confidences, persistent (best-effort) tracking IDs, trails, directions, and visible durations.
 
-> **Current status:** v0.5.0 video analysis. The source code has been syntax-checked and pure-Python modules tested, but Windows webcam, GUI, and real-model end-to-end testing must be completed on a user's device. Do not treat it as production-validated software yet.
+> **Current status:** v0.6.0 multi-camera workspace. New multi-camera code has not been runtime tested, but Windows webcam, GUI, and real-model end-to-end testing must be completed on a user's device. Do not treat it as production-validated software yet.
 
-## Features in v0.5.0
+## Features in v0.6.0
+
+- Open multi-camera workspace from the main settings panel. Four independent live camera workers, single/dual/quad views, independent start/pause/stop, presets, heatmaps and recording. Hidden feeds continue running; stop unused feeds to save resources.
+- Save profiles locally (names, URLs, presets, heatmap and retry preferences). URLs are stored in plaintext; avoid embedded credentials. Calibration and zones remain in the single-camera workspace and are not persisted.
+- Optional network reconnect retries five seconds after a worker exits; blocked network reads may delay reconnect. Reconnect resets track IDs and analytics. Combined counts are not deduplicated. Use distinct recording paths.
+- Start with two lightweight feeds; four simultaneous feeds are hardware dependent.
 
 - Spatial analytics: choose Calibration, Crossing line or Detection zone, then Draw / calibrate on feed during tracking. Select two endpoints or four ordered corners. One mode at a time; changing geometry resets counters.
 - Calibration: enter actual rectangle width and depth in metres, click its four ground-plane corners in order. Speed and distance labels apply inside that rectangle only. Use a fixed camera; estimates are not enforcement-grade. Track gaps reset distance.

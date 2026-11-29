@@ -1,0 +1,121 @@
+"""Independent camera workspaces with local profiles."""
+import json
+from pathlib import Path
+from PySide6.QtCore import Qt,QTimer
+from PySide6.QtWidgets import QMainWindow,QWidget,QGridLayout,QVBoxLayout,QHBoxLayout,QPushButton,QLabel,QLineEdit,QComboBox,QCheckBox,QFileDialog
+from interface import CameraWorker,STYLE
+from settings import Settings
+
+PROFILE=Path.home()/'.ai_camera_tracker'/'cameras.json'
+
+class Tile(QWidget):
+    def __init__(self,index,profile):
+        super().__init__()
+        self.worker=None;self.image=None;self.count=0;self.wanted=False
+        self.setStyleSheet(STYLE)
+        layout=QVBoxLayout(self)
+        self.name=QLineEdit(profile.get('name',f'Camera {index+1}'))
+        self.source=QLineEdit(profile.get('source',str(index)))
+        self.source.setPlaceholderText('USB index or stream URL')
+        self.preset=QComboBox();self.preset.addItems(['Lightweight','Balanced','High accuracy']);self.preset.setCurrentText(profile.get('preset','Lightweight'))
+        self.heat=QCheckBox('Heatmap');self.heat.setChecked(profile.get('heat',False))
+        self.retry=QCheckBox('Reconnect network stream');self.retry.setChecked(profile.get('retry',False))
+        for w in (self.name,self.source,self.preset,self.heat,self.retry):layout.addWidget(w)
+        self.feed=QLabel('Offline');self.feed.setAlignment(Qt.AlignmentFlag.AlignCenter);self.feed.setMinimumSize(160,100);layout.addWidget(self.feed,1)
+        self.status=QLabel('Offline');layout.addWidget(self.status)
+        row=QHBoxLayout();layout.addLayout(row)
+        self.go=QPushButton('Start');self.go.clicked.connect(self.start)
+        self.pause=QPushButton('Pause');self.pause.clicked.connect(self.toggle_pause)
+        self.stop=QPushButton('Stop');self.stop.clicked.connect(self.stop_feed)
+        self.record=QPushButton('Record');self.record.clicked.connect(self.toggle_record)
+        for w in (self.go,self.pause,self.stop,self.record):row.addWidget(w)
+        self.timer=QTimer(self);self.timer.setSingleShot(True);self.timer.timeout.connect(self.start)
+        self.controls(False)
+    def profile(self):
+        return dict(name=self.name.text(),source=self.source.text(),preset=self.preset.currentText(),heat=self.heat.isChecked(),retry=self.retry.isChecked())
+    def controls(self,active):
+        self.go.setEnabled(not active);self.source.setEnabled(not active);self.preset.setEnabled(not active)
+        for w in (self.pause,self.stop,self.record):w.setEnabled(active)
+    def start(self):
+        if self.worker and self.worker.isRunning():return
+        self.timer.stop();self.wanted=True
+        cfg=Settings.load();cfg.source=self.source.text().strip();cfg.focus_id=None;cfg.category='All';cfg.heatmap=self.heat.isChecked()
+        cfg.imgsz,cfg.process_every={'Lightweight':(320,3),'Balanced':(416,1),'High accuracy':(640,1)}[self.preset.currentText()]
+        self.worker=CameraWorker(cfg)
+        self.worker.frame_ready.connect(self.render)
+        self.worker.status.connect(self.status.setText)
+        self.worker.error.connect(self.status.setText)
+        self.worker.finished.connect(self.finished)
+        self.controls(True);self.worker.start()
+    def render(self,image,counts):
+        self.image=image;self.count=counts['objects']
+        self.status.setText(f"Online | {counts['fps']:.1f} FPS | {self.count} objects")
+        self.rescale()
+    def rescale(self):
+        if self.image is not None:
+            from PySide6.QtGui import QPixmap
+            self.feed.setPixmap(QPixmap.fromImage(self.image).scaled(self.feed.size(),Qt.AspectRatioMode.KeepAspectRatio,Qt.TransformationMode.SmoothTransformation))
+    def resizeEvent(self,event):
+        super().resizeEvent(event);self.rescale()
+    def toggle_pause(self):
+        if self.worker:
+            self.worker.paused=not self.worker.paused
+            self.pause.setText('Resume' if self.worker.paused else 'Pause')
+            if self.worker.paused:self.status.setText('Paused');self.count=0
+    def stop_feed(self):
+        self.wanted=False;self.timer.stop()
+        if self.worker:self.worker.stop()
+        self.count=0
+    def finished(self):
+        self.count=0;self.controls(False);self.pause.setText('Pause');self.record.setText('Record')
+        if self.wanted and self.retry.isChecked() and self.source.text().startswith(('rtsp://','http://','https://','rtmp://')):
+            self.status.setText('Reconnecting in 5 seconds');self.timer.start(5000);self.stop.setEnabled(True)
+        else:self.status.setText('Offline')
+    def toggle_record(self):
+        w=self.worker
+        if not w or not w.isRunning():return
+        if w.recording:
+            w.recording=False;self.record.setText('Record');return
+        path,_=QFileDialog.getSaveFileName(self,'Record camera','camera.mp4','MP4 (*.mp4)')
+        if path:w.record_path=path;w.recording=True;self.record.setText('Stop recording')
+
+class MultiWindow(QMainWindow):
+    def __init__(self):
+        super().__init__();self.setWindowTitle('AI Camera | Multi-camera');self.resize(1300,850);self.setStyleSheet(STYLE)
+        try:
+            profiles=json.loads(PROFILE.read_text(encoding='utf8'))
+            if not isinstance(profiles,list):profiles=[]
+        except (OSError,ValueError):profiles=[]
+        root=QWidget();self.setCentralWidget(root);layout=QVBoxLayout(root)
+        bar=QHBoxLayout();layout.addLayout(bar)
+        self.summary=QLabel('Offline');bar.addWidget(self.summary)
+        self.view=QComboBox();self.view.addItems(['Quad','Dual','Camera 1','Camera 2','Camera 3','Camera 4']);bar.addWidget(self.view)
+        save=QPushButton('Save profiles');save.clicked.connect(self.save);bar.addWidget(save)
+        stop=QPushButton('Stop all');stop.clicked.connect(self.stop_all);bar.addWidget(stop)
+        full=QPushButton('Fullscreen');full.clicked.connect(lambda:self.showNormal() if self.isFullScreen() else self.showFullScreen());bar.addWidget(full)
+        self.grid=QGridLayout();layout.addLayout(self.grid,1)
+        self.tiles=[Tile(i,profiles[i] if i<len(profiles) and isinstance(profiles[i],dict) else {}) for i in range(4)]
+        self.view.currentTextChanged.connect(self.layout_tiles);self.layout_tiles()
+        self.clock=QTimer(self);self.clock.timeout.connect(self.refresh);self.clock.start(500)
+    def layout_tiles(self,*args):
+        mode=self.view.currentText()
+        indices=list(range(4)) if mode=='Quad' else [0,1] if mode=='Dual' else [int(mode[-1])-1]
+        for tile in self.tiles:self.grid.removeWidget(tile);tile.hide()
+        for j,i in enumerate(indices):
+            self.grid.addWidget(self.tiles[i],j//2,j%2);self.tiles[i].show()
+    def refresh(self):
+        active=sum(bool(t.worker and t.worker.isRunning()) for t in self.tiles)
+        self.summary.setText(f'Running workers: {active} | Visible detections: {sum(t.count for t in self.tiles)} (not deduplicated)')
+    def save(self):
+        try:
+            PROFILE.parent.mkdir(parents=True,exist_ok=True)
+            PROFILE.write_text(json.dumps([t.profile() for t in self.tiles],indent=2),encoding='utf8')
+            self.summary.setText('Profiles saved locally')
+        except OSError as e:self.summary.setText(str(e))
+    def stop_all(self):
+        for t in self.tiles:t.stop_feed()
+    def closeEvent(self,event):
+        self.stop_all()
+        for t in self.tiles:
+            if t.worker and not t.worker.wait(1500):event.ignore();return
+        event.accept()
