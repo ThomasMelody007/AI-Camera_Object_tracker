@@ -17,7 +17,7 @@ from analytics import Analytics
 from tracker import annotate, VEHICLES
 from event_log import EventLog
 from settings import Settings
-from performance import SystemMonitor
+from performance import SystemMonitor, PerformancePanel
 
 STYLE = '''
 QWidget {background:#0c111b;color:#e5ebf5;font:13px 'Segoe UI';}
@@ -45,6 +45,7 @@ class CameraWorker(QThread):
         self.video_path = video_path
         self.speed = speed
         self.completed = False
+        self.auto_extra = 0
         self.analytics_spec = None
         self.units = 'mph'
         self.running = True
@@ -120,7 +121,7 @@ class CameraWorker(QThread):
                 if rotation is not None:frame=cv2.rotate(frame,rotation)
                 i += 1
                 video_time = (i-1)/source_fps if self.video_path else None
-                if changed or i == 1 or i % self.config.process_every == 0:
+                if changed or i == 1 or i % min(9,self.config.process_every+self.auto_extra) == 0:
                     inference_start=time.perf_counter()
                     detections = detector.track(frame, self.config.confidence, self.config.imgsz) if detector else []
                     inference_ms=(time.perf_counter()-inference_start)*1000 if detector else None
@@ -219,6 +220,8 @@ class MainWindow(QMainWindow):
         header.setStyleSheet('font-size:20px;font-weight:800;color:#6ee7c0;padding:7px;')
         left.addWidget(header)
         left.addWidget(SystemMonitor())
+        self.performance=PerformancePanel(lambda:getattr(self,'worker',None));left.addWidget(self.performance)
+        history=QPushButton('Performance & history');history.clicked.connect(self.performance.open);left.addWidget(history)
         self.inference_label=QLabel('Inference: —');left.addWidget(self.inference_label)
         self.video = QLabel('Select a camera and press START TRACKING')
         self.video.mousePressEvent=self.pick_point
@@ -479,6 +482,7 @@ class MainWindow(QMainWindow):
         self.pause.setText('RESUME' if self.worker.paused else 'PAUSE')
 
     def render(self,image,counts):
+        self.performance.update_counts(counts)
         self.zone_summary.setText(counts.pop('analytics_summary',''))
         ms=counts.pop('inference_ms',None)
         self.inference_label.setText(f'Last AI tracking call: {ms:.1f} ms' if ms is not None else 'AI tracking: off / waiting')

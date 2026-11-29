@@ -2,9 +2,9 @@
 
 A Windows-first, Python desktop application for **real-time AI object detection and multi-object tracking** using Ultralytics YOLO, ByteTrack, OpenCV, and PySide6. The application displays object classes, confidences, persistent (best-effort) tracking IDs, trails, directions, and visible durations.
 
-> **Current status:** v0.6.4 multi-camera workspace. New multi-camera code has not been runtime tested, but Windows webcam, GUI, and real-model end-to-end testing must be completed on a user's device. Do not treat it as production-validated software yet.
+> **Current status:** v0.6.5 multi-camera workspace. New multi-camera code has not been runtime tested, but Windows webcam, GUI, and real-model end-to-end testing must be completed on a user's device. Do not treat it as production-validated software yet.
 
-## Features in v0.6.4
+## Features in v0.6.5
 
 - System-wide CPU and RAM usage sampled every second in both workspaces via psutil. Last AI tracking call duration includes detection/tracking overhead, not just neural inference. Multi-camera tiles show people, vehicles, moving, stationary, peak and unique tracks (all classes except visible count). Camera settings dialog now has Camera, Detection and Performance tabs. Single-camera settings layout is unchanged. Spatial tabs, saved geometry and automatic optimisation are deferred.
 
@@ -106,5 +106,8 @@ Use a trusted mobile camera app that exposes an MJPEG HTTP or RTSP URL. Connect 
 
 Inference and log storage are local by default; third-party stream providers and initial model downloads may involve internet requests. Recording and event logging are opt-in. Check [Ultralytics licensing](https://www.ultralytics.com/license) before distributing a proprietary/commercial build and review the licences of all third-party dependencies.
 
-### Multi-camera spatial analytics (v0.6.4)
+### Multi-camera spatial analytics (v0.6.5)
 Open Settings > Analytics on a running camera, choose mode, dimensions and units, then Draw on live feed. Click two endpoints or four ordered corners. Drawing resets zoom to 1x. Save profiles to retain geometry; reuse only if camera position is unchanged. One mode per camera; counters reset on restart. Orientation/AI changes clear geometry. Single-camera geometry remains session-local.
+
+### Performance history (v0.6.5)
+Open Performance & history (single camera) or History (each multi-camera tile). Last five minutes sampled once per second, independently scaled graph lines with latest numeric values. Automatic optimisation is off by default and session-local. High/Normal/Low priority thresholds are 95/85/75% system CPU; three consecutive high samples increase inference frame skipping, eight below 55% decrease it. Manual mode restores the configured interval. Alerts are inline only. No camera capture settings are changed.

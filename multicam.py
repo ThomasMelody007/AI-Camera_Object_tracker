@@ -7,7 +7,7 @@ from PySide6.QtCore import Qt,QTimer,Signal
 from PySide6.QtWidgets import QMainWindow,QWidget,QGridLayout,QVBoxLayout,QHBoxLayout,QPushButton,QLabel,QLineEdit,QComboBox,QCheckBox,QFileDialog,QDialog,QFormLayout,QSpinBox,QDoubleSpinBox,QDialogButtonBox,QTabWidget
 from interface import CameraWorker,STYLE
 from settings import Settings
-from performance import SystemMonitor
+from performance import SystemMonitor, PerformancePanel
 
 PROFILE=Path.home()/'.ai_camera_tracker'/'cameras.json'
 
@@ -34,6 +34,7 @@ class Tile(QWidget):
         self.feed.mousePressEvent=self.pick_point
         self.status=QLabel('Offline');layout.addWidget(self.status)
         self.spatial=QLabel('Spatial analytics off');self.spatial.setWordWrap(True);layout.addWidget(self.spatial)
+        self.performance=PerformancePanel(lambda:self.worker);layout.addWidget(self.performance)
         self.stats=QLabel('No active statistics');self.stats.setWordWrap(True);layout.addWidget(self.stats)
         row=QHBoxLayout();layout.addLayout(row)
         self.go=QPushButton('Start');self.go.clicked.connect(self.start)
@@ -45,6 +46,7 @@ class Tile(QWidget):
         self.settings_button=QPushButton('Settings');self.settings_button.clicked.connect(self.edit_settings);extras.addWidget(self.settings_button)
         snap=QPushButton('Screenshot');snap.clicked.connect(self.snapshot);extras.addWidget(snap)
         expand=QPushButton('Enlarge');expand.clicked.connect(lambda:self.enlarge.emit(self.index));extras.addWidget(expand)
+        history=QPushButton('History');history.clicked.connect(self.performance.open);extras.addWidget(history)
         self.timer=QTimer(self);self.timer.setSingleShot(True);self.timer.timeout.connect(self.start)
         self.controls(False)
         self.heat.toggled.connect(self.apply_live);self.preset.currentTextChanged.connect(self.apply_live)
@@ -145,6 +147,7 @@ class Tile(QWidget):
         self.worker.finished.connect(self.finished)
         self.controls(True);self.worker.start()
     def render(self,image,counts):
+        self.performance.update_counts(counts)
         self.image=image;self.count=counts['objects']
         if self.worker and not self.worker.recording:self.record.setText('Record')
         self.status.setText(f"Online | {counts['fps']:.1f} FPS | {self.count} objects")
