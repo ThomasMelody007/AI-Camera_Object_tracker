@@ -7,6 +7,7 @@ from PySide6.QtCore import Qt,QTimer,Signal
 from PySide6.QtWidgets import QMainWindow,QWidget,QGridLayout,QVBoxLayout,QHBoxLayout,QPushButton,QLabel,QLineEdit,QComboBox,QCheckBox,QFileDialog,QDialog,QFormLayout,QSpinBox,QDoubleSpinBox,QDialogButtonBox,QTabWidget,QTableWidget,QTableWidgetItem,QHeaderView
 from interface import CameraWorker,STYLE
 from settings import Settings
+from smart_alerts import AlertPanel
 from performance import SystemMonitor, PerformancePanel
 
 PROFILE=Path.home()/'.ai_camera_tracker'/'cameras.json'
@@ -36,6 +37,7 @@ class Tile(QWidget):
         self.spatial=QLabel('Spatial analytics off');self.spatial.setWordWrap(True);layout.addWidget(self.spatial)
         self.performance=PerformancePanel(lambda:self.worker);layout.addWidget(self.performance)
         self.stats=QLabel('No active statistics');self.stats.setWordWrap(True);layout.addWidget(self.stats)
+        self.alert_panel=AlertPanel(lambda:self.worker);layout.addWidget(self.alert_panel)
         self.face_status=QLabel('Faces: off');self.face_status.setWordWrap(True);layout.addWidget(self.face_status)
         row=QHBoxLayout();layout.addLayout(row)
         self.go=QPushButton('Start');self.go.clicked.connect(self.start)
@@ -161,6 +163,7 @@ class Tile(QWidget):
         for key in ('flip','rotation','confidence','category','palette','trails','labels','ai_enabled','face_enabled','face_confidence','face_landmarks','face_ids','face_trails','face_privacy','face_strength','face_padding','face_quality','face_resolution','face_interval'):setattr(cfg,key,self.options[key])
         cfg.imgsz,cfg.process_every={'Lightweight':(320,3),'Balanced':(416,1),'High accuracy':(640,1)}[self.preset.currentText()]
         self.worker=CameraWorker(cfg)
+        self.alert_panel.reset();self.worker.alert_rule=self.alert_panel.rule
         cfg.face_focus=None
         self.face_count=0;self.face_rows=[];self.image=None;self.feed.clear();self.feed.setText('Starting…')
         self.worker.units=self.units
@@ -173,6 +176,7 @@ class Tile(QWidget):
         self.controls(True);self.worker.start()
     def render(self,image,counts):
         self.performance.update_counts(counts)
+        self.alert_panel.receive(counts.get('alert_events',[]))
         self.image=image;self.count=counts['objects']
         self.face_count=counts.get('faces',0);total,peak,self.face_rows=counts.get('face_stats',(0,0,[]));error=counts.get('face_error','')
         self.face_status.setText('Face error: '+error if error else f"Faces {self.face_count} | Tracks {total} | Peak {peak} | {self.options['face_privacy']}" if self.options['face_enabled'] or self.options['face_privacy']!='Normal' else 'Faces: off')

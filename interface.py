@@ -1,6 +1,7 @@
 """Qt desktop GUI, threaded camera processing, and session controls."""
 from __future__ import annotations
 import time
+from smart_alerts import AlertEngine, AlertPanel, DEFAULT
 from pathlib import Path
 import math
 import cv2
@@ -87,6 +88,8 @@ class CameraWorker(QThread):
             started = time.monotonic()
             heat = np.zeros((90,160), dtype=np.float32)
             peak = 0
+            alert_engine=AlertEngine()
+            alert_origin=time.monotonic()
             moving = 0
             inference_ms = None
             face_detector=None;faces=[];face_error='';face_failed=False
@@ -125,12 +128,15 @@ class CameraWorker(QThread):
                 if rotation is not None:frame=cv2.rotate(frame,rotation)
                 i += 1
                 video_time = (i-1)/source_fps if self.video_path else None
+                alert_events=[]
                 if changed or i == 1 or i % min(9,self.config.process_every+self.auto_extra) == 0:
                     inference_start=time.perf_counter()
                     detections = detector.track(frame, self.config.confidence, self.config.imgsz) if detector else []
                     inference_ms=(time.perf_counter()-inference_start)*1000 if detector else None
                     expired = motion.update(detections, now=video_time)
                     analytics.update(detections, video_time if video_time is not None else tick, frame.shape, self.analytics_spec)
+                    if changed:alert_engine=AlertEngine()
+                    alert_events=alert_engine.update(detections,analytics.alert_events,video_time if video_time is not None else time.monotonic()-alert_origin,getattr(self,'alert_rule',DEFAULT))
                     moving = sum(o['direction'] != 'Stationary' for o in detections)
                     peak = max(peak,len(detections))
                     fh,fw = frame.shape[:2]
@@ -210,7 +216,7 @@ class CameraWorker(QThread):
                 rgb = cv2.cvtColor(drawn, cv2.COLOR_BGR2RGB)
                 qimg = QImage(rgb.data,w,h,3*w,QImage.Format.Format_RGB888).copy()
                 self.frame_ready.emit(qimg, {
-                    'analytics_summary': analytics.summary(), 'inference_ms': inference_ms, 'faces':len(faces), 'face_ms':face_ms, 'face_quality_rows':quality_rows, 'face_error':face_error, 'face_stats':(face_tracks.total,face_tracks.peak,[(t['id'],t['confidence'],t['duration']) for t in face_rows]),
+                    'alert_events':alert_events,'analytics_summary': analytics.summary(), 'inference_ms': inference_ms, 'faces':len(faces), 'face_ms':face_ms, 'face_quality_rows':quality_rows, 'face_error':face_error, 'face_stats':(face_tracks.total,face_tracks.peak,[(t['id'],t['confidence'],t['duration']) for t in face_rows]),
                     'position': i/source_fps if self.video_path else 0, 'total_seconds': total/source_fps if total else 0,
                     'fps': fps, 'objects':len(visible), 'rows': [dict(o) for o in visible], 'elapsed': time.monotonic()-started, 'moving': moving, 'peak': peak, 'stationary': len(detections)-moving,
                     'people':sum(o['class']=='person' for o in detections),
@@ -385,6 +391,7 @@ class MainWindow(QMainWindow):
         pick=QPushButton('Draw / calibrate on feed');pick.clicked.connect(self.begin_pick);g.addWidget(pick)
         clear_geo=QPushButton('Clear spatial analytics');clear_geo.clicked.connect(self.clear_geo);g.addWidget(clear_geo)
         right.addWidget(geo)
+        self.alert_panel=AlertPanel(lambda:self.worker);right.addWidget(self.alert_panel)
         clear=QPushButton('Clear focus');clear.clicked.connect(self.clear_focus);right.addWidget(clear)
         full=QPushButton('Toggle fullscreen');full.clicked.connect(self.toggle_fullscreen);right.addWidget(full)
         self.start=QPushButton('START TRACKING');self.start.setObjectName('start');self.start.clicked.connect(self.start_worker)
@@ -518,6 +525,7 @@ class MainWindow(QMainWindow):
                 self.message.setText('Choose a different output file.');return
         self.progress.setVisible(bool(video));self.progress.setValue(0);self.position.clear()
         self.worker=CameraWorker(self.config,video,self.speed.currentText(),output)
+        self.alert_panel.reset();self.worker.alert_rule=self.alert_panel.rule
         self.pick_mode=None;self.pick_points=[];self.worker.units=self.units.currentText()
         for widget in (self.mode,self.file,self.browse,self.speed,self.export_video):widget.setEnabled(False)
         self.worker.frame_ready.connect(self.render)
@@ -547,6 +555,7 @@ class MainWindow(QMainWindow):
 
     def render(self,image,counts):
         self.performance.update_counts(counts)
+        self.alert_panel.receive(counts.pop('alert_events',[]))
         face_ms=counts.pop('face_ms',None);quality_rows=counts.pop('face_quality_rows',[])
         if face_ms is not None:self.face_quality_status.setText(f'YuNet {face_ms:.1f} ms | '+(' | '.join(f'#{i}: {o}/100 (Sharp {a}, Light {b}, Size {c}, Alignment {d})' for i,o,a,b,c,d in quality_rows) or 'Quality: no sample'))
         elif not self.config.face_enabled or self.config.face_privacy!='Normal':self.face_quality_status.setText('Quality: off')

@@ -1,3 +1,8 @@
+## [0.8.0] - 2026-11-29
+- Per-feed smart alerts, category filters, cooldown, live history and CSV export.
+- Spatial alerts reuse existing analytics and run on inference frames.
+- Windows runtime testing pending.
+
 ## [0.7.3] - 2026-11-29
 - Independent multi-camera face analysis, statistics, focus and privacy settings with profile persistence.
 - Serialize initial YuNet model download across workers; retain 64-pixel blur optimisation (97.44% fewer Gaussian blur input pixels for a 400 x 400 mask).

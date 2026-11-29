@@ -15,6 +15,7 @@ class Analytics:
             _,points,width,height=spec
             self.matrix=cv2.getPerspectiveTransform(np.float32(points),np.float32([(0,0),(width,0),(width,height),(0,height)]))
     def update(self, objects, now, shape, spec):
+        self.alert_events=[]
         if spec != self.spec:self.reset(spec)
         if not spec:return
         mode,points,_,_=spec
@@ -50,6 +51,7 @@ class Analytics:
                     cross=(prev[0]+ratio*(p[0]-prev[0]),prev[1]+ratio*(p[1]-prev[1]))
                     along=((cross[0]-a[0])*(b[0]-a[0])+(cross[1]-a[1])*(b[1]-a[1]))/((b[0]-a[0])**2+(b[1]-a[1])**2)
                     if 0<=along<=1:
+                        self.alert_events.append(('Line crossing',obj))
                         if side>0:self.forward+=1
                         else:self.backward+=1
                 self.previous[tid]=(side,p)
@@ -57,6 +59,7 @@ class Analytics:
                 inside=cv2.pointPolygonTest(np.float32(points),p,False)>=0
                 self.inside+=int(inside)
                 if old is not None and old!=inside:
+                    self.alert_events.append(('Zone entry' if inside else 'Zone exit',obj))
                     if inside:self.entries+=1
                     else:self.exits+=1
                 self.previous[tid]=inside

@@ -126,3 +126,6 @@ Gaussian blur runs on a reduced face region (maximum 64 pixels on its longest si
 
 ### v0.7.3 — Multi-Camera Face Integration
 Each camera has a Face Analysis settings tab, independent anonymous tracks, face counts, focus, confidence, landmarks, trails and privacy modes. Apply settings with OK while running; Save profiles persists options. Each worker uses its own detector and shares only the cached model file; initial download is serialized. Dashboard face counts are not deduplicated across cameras. Optimised blur retains the 64-pixel longest-side limit. Screenshots and recordings use annotated frames; privacy changes affect subsequent frames only. Review outputs for missed faces. Multiple detectors increase CPU demand.
+
+### v0.8.0 — Smart Alerts & Event Monitoring
+Optional Smart alerts button per feed. One rule at a time: object detected, count threshold, stationary duration, zone entry/exit or line crossing. Select category and cooldown. Spatial rules require matching geometry. Session history retains up to 500 messages, exportable as CSV. Evaluated on object inference frames; imported videos use source time. Cooldown suppresses events. No external notifications or automatic recording. Rules are session-local.
