@@ -1,0 +1,43 @@
+name: Windows application build
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '**.py'
+      - 'requirements.txt'
+      - 'build_windows.bat'
+      - 'installer.iss'
+      - '.github/workflows/windows-build.yml'
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build executable
+        shell: cmd
+        run: build_windows.bat
+      - name: Smoke test
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath "dist/AI Camera Object Tracker/AI Camera Object Tracker.exe" -ArgumentList "--smoke-test" -PassThru
+          if (!$p.WaitForExit(120000)) { $p.Kill(); throw "Startup timed out" }
+          if ($p.ExitCode -ne 0) { throw "Startup failed: $($p.ExitCode)" }
+      - name: Build installer
+        shell: pwsh
+        run: |
+          choco install innosetup -y --no-progress
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" installer.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AI-Camera-Object-Tracker-1.0.0-Windows
+          path: installer-output/*.exe
+          if-no-files-found: error

@@ -1,5 +1,37 @@
 """AI Camera Object Tracker entry point."""
-from interface import launch
+import sys
+import os
+import logging
+import faulthandler
+from pathlib import Path
+from multiprocessing import freeze_support
 
-if __name__ == '__main__':
-    raise SystemExit(launch())
+def main():
+    freeze_support()
+    home=Path.home()/'.ai_camera_tracker'
+    home.mkdir(parents=True,exist_ok=True)
+    from logging.handlers import RotatingFileHandler
+    handler=RotatingFileHandler(home/'application.log',maxBytes=2_000_000,backupCount=2,encoding='utf8')
+    logging.basicConfig(level=logging.INFO,handlers=[handler],format='%(asctime)s %(levelname)s %(message)s')
+    if getattr(sys,'frozen',False):
+        os.chdir(home)
+    with open(home/'crash.log','a',encoding='utf8') as crash:
+        faulthandler.enable(file=crash)
+        try:
+            logging.info('AI Camera Object Tracker 1.0.0 starting')
+            from interface import launch
+            return launch()
+        except Exception:
+            logging.exception('Startup failed')
+            try:
+                from PySide6.QtWidgets import QApplication,QMessageBox
+                app=QApplication.instance() or QApplication([])
+                QMessageBox.critical(None,'AI Camera Object Tracker','Startup failed. See '+str(home/'application.log'))
+            except Exception:
+                pass
+            return 1
+        finally:
+            faulthandler.disable()
+
+if __name__=='__main__':
+    raise SystemExit(main())

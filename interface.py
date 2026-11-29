@@ -10,7 +10,7 @@ from PySide6.QtCore import QThread, Signal, Qt, QTimer
 from PySide6.QtGui import QImage, QPixmap
 from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QLabel, QPushButton,
     QHBoxLayout, QVBoxLayout, QGridLayout, QComboBox, QSpinBox, QDoubleSpinBox,
-    QCheckBox, QLineEdit, QFileDialog, QMessageBox, QGroupBox, QScrollArea, QTableWidget, QTableWidgetItem, QHeaderView, QProgressBar)
+    QCheckBox, QLineEdit, QFileDialog, QMessageBox, QGroupBox, QScrollArea, QTableWidget, QTableWidgetItem, QHeaderView, QProgressBar, QSplashScreen)
 from camera import open_camera, scan_cameras
 from detector import Detector
 from movement import Movement
@@ -652,5 +652,10 @@ class MainWindow(QMainWindow):
 
 def launch():
     app=QApplication.instance() or QApplication([])
-    window=MainWindow();window.show()
+    from PySide6.QtGui import QColor, QPainter, QFont
+    pix=QPixmap(560,260);pix.fill(QColor('#0c111b'))
+    painter=QPainter(pix);painter.setPen(QColor('#6ee7c0'));painter.setFont(QFont('Segoe UI',22));painter.drawText(pix.rect().adjusted(28,20,-28,-80),Qt.AlignmentFlag.AlignCenter,'AI CAMERA');painter.setPen(QColor('#e5ebf5'));painter.setFont(QFont('Segoe UI',12));painter.drawText(pix.rect().adjusted(20,120,-20,-20),Qt.AlignmentFlag.AlignCenter,'Object Tracker  |  v1.0.0');painter.end()
+    splash=QSplashScreen(pix);splash.show();splash.showMessage('Initialising workspace...',Qt.AlignmentFlag.AlignBottom|Qt.AlignmentFlag.AlignHCenter,QColor('#e5ebf5'));app.processEvents()
+    window=MainWindow();window.show();splash.finish(window)
+    if '--smoke-test' in __import__('sys').argv:QTimer.singleShot(1500,app.quit)
     return app.exec()

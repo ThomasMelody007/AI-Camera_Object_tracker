@@ -141,3 +141,6 @@ Camera name, source and preset controls retain their preferred height. Feed pixm
 
 ### v0.9.0.3 — Input text clipping fix
 Reserve a minimum 22 logical pixel content height for input controls and reduce vertical padding from 6 to 4 pixels to accommodate font descenders. Existing colours and layout retained.
+
+## v1.0.0 — Windows packaging
+The Windows build workflow produces a CPU-only PyInstaller onedir bundle and Inno Setup installer. Download the installer artifact from a successful Actions run, extract the ZIP and run Setup. No Python is required on the target PC. First AI use requires internet for model downloads. Settings and logs are in `~/.ai_camera_tracker`. Existing source launch remains available, including GPU use with a suitable CUDA PyTorch installation. Installer is unsigned. Build locally with `build_windows.bat` (Python 3.12 required on build PC), then compile `installer.iss` with Inno Setup 6. Packaging and camera runtime verification pending.
