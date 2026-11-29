@@ -133,5 +133,5 @@ Optional Smart alerts button per feed. One rule at a time: object detected, coun
 ### v0.8.1 — Advanced Smart Alerts
 Up to eight independent rules per feed, severity labels, optional system beep, latest alert banner and all-camera history grouped by camera. Multi-camera Save profiles retains rules and sound; media must be enabled manually after reopening. Optional annotated screenshots and post-trigger MP4 clips (0–120 seconds, nominal source FPS, no audio or pre-roll) save to a chosen folder. Active clips do not extend on repeated alerts. Privacy masks follow the existing annotated pipeline; missed faces may remain visible. Single-camera rules remain session-local.
 
-### v0.9.0 — Professional UI Redesign
-New dark visual theme, persistent single-camera navigation, separate scrollable Camera/Video, Detection, Face Analysis and Spatial Analytics settings pages, resizable/collapsible settings panel and always-visible capture controls. Alerts and performance remain accessible from navigation. Multi-camera uses the shared visual theme and workspace header; its independent window and existing controls remain unchanged. No AI engine changes or additional dependencies.
+### v0.9.0.1 — Original layout restored
+Restores the v0.8.1 interface and styling at user request. The multi-camera workspace button is now in the main header for easier access. All v0.8.1 features are retained.

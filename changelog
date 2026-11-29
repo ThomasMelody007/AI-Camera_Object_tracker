@@ -1,3 +1,7 @@
+## [0.9.0.1] - 2026-11-29
+- Restore v0.8.1 layout and styling; move multi-camera workspace button to the header.
+- Retain all v0.8.1 functionality. Windows runtime testing pending.
+
 ## [0.9.0] - 2026-11-29
 - Replace long single-camera settings scroll with four dedicated navigation pages.
 - Resizable/collapsible settings panel, persistent capture controls and unified dark styling across both workspaces.
