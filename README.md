@@ -1,5 +1,7 @@
 # AI Camera Object Tracker
 
+**[View the complete ARGUS Vision changelog](CHANGELOG.md)**
+
 A Windows-first, Python desktop application for **real-time AI object detection and multi-object tracking** using Ultralytics YOLO, ByteTrack, OpenCV, and PySide6. The application displays object classes, confidences, persistent (best-effort) tracking IDs, trails, directions, and visible durations.
 
 > **Current status:** v0.6.5 multi-camera workspace. New multi-camera code has not been runtime tested, but Windows webcam, GUI, and real-model end-to-end testing must be completed on a user's device. Do not treat it as production-validated software yet.
