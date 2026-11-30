@@ -27,6 +27,14 @@ A complete development history of ARGUS Vision, from the first camera-tracking p
 
 ## Version history
 
+### About ARGUS Vision
+
+#### v1.0.1 About window — 2026-11-30
+
+- Added a matching About button to the main camera and multi-camera windows without changing tracking controls.
+- Created a scrollable About dialog with ARGUS Vision logo, version, company and founder/developer credit, platform, YOLO26n, ByteTrack, YuNet, and working GitHub and changelog links.
+- Kept the application identity and camera functionality unchanged. Windows visual verification pending.
+
 ### Windows application, ARGUS branding & startup
 
 #### v1.0.1 layout fix — 2026-11-30

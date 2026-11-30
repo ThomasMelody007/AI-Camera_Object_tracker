@@ -164,3 +164,7 @@ ARGUS Intelligence branding and original eye icon adapted for Windows. Existing 
 
 ### Integrated startup
 ARGUS Vision now opens the approved Optical Awakening animation before importing the tracking workspace. Progress reports actual resource inspection, packaged model file presence, dependency imports and workspace creation. Model inference remains tested separately by --model-test. The standalone preview remains unchanged in appearance. Startup waits for both the ten-second sequence and workspace readiness.
+
+## About ARGUS Vision
+
+Open **About** from the main camera window or multi-camera workspace to view the ARGUS Intelligence brand, founder and developer Thomas Melody, version 1.0.1, supported platform, computer vision technologies, repository link and changelog. The About window is informational and does not affect camera tracking.

@@ -268,6 +268,7 @@ class MainWindow(QMainWindow):
         header.setStyleSheet('font-size:20px;font-weight:800;color:#6ee7c0;padding:7px;')
         header_row=QHBoxLayout();header_row.addWidget(header,1)
         multi=QPushButton('Open multi-camera workspace');multi.clicked.connect(self.open_multi);header_row.addWidget(multi)
+        about=QPushButton('About');about.setToolTip('About ARGUS Vision');about.clicked.connect(self.show_about);header_row.addWidget(about)
         left.addLayout(header_row)
         left.addWidget(SystemMonitor())
         self.performance=PerformancePanel(lambda:getattr(self,'worker',None));left.addWidget(self.performance)
@@ -434,6 +435,10 @@ class MainWindow(QMainWindow):
         self.export=QPushButton('Export CSV');self.export.clicked.connect(self.export_csv)
         for item in (self.start,self.pause,self.stop,self.snapshot,self.record,self.export):right.addWidget(item)
         right.addStretch()
+
+    def show_about(self):
+        from about_dialog import AboutDialog
+        AboutDialog(self).exec()
 
     def open_multi(self):
         from multicam import MultiWindow

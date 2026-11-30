@@ -235,6 +235,7 @@ class MultiWindow(QMainWindow):
         layout.addWidget(SystemMonitor())
         bar=QHBoxLayout();layout.addLayout(bar)
         self.summary=QLabel('Offline');bar.addWidget(self.summary)
+        about=QPushButton('About');about.setToolTip('About ARGUS Vision');about.clicked.connect(self.show_about);bar.addWidget(about)
         alerts=QPushButton('All alerts');alerts.clicked.connect(lambda:dashboard(self,self.tiles));bar.addWidget(alerts)
         self.view=QComboBox();self.view.addItems(['Quad','Dual','Camera 1','Camera 2','Camera 3','Camera 4']);bar.addWidget(self.view)
         save=QPushButton('Save profiles');save.clicked.connect(self.save);bar.addWidget(save)
@@ -247,6 +248,10 @@ class MultiWindow(QMainWindow):
         for tile in self.tiles:tile.enlarge.connect(self.enlarge_tile)
         self.view.currentTextChanged.connect(self.layout_tiles);self.layout_tiles()
         self.clock=QTimer(self);self.clock.timeout.connect(self.refresh);self.clock.start(500)
+    def show_about(self):
+        from about_dialog import AboutDialog
+        AboutDialog(self).exec()
+
     def layout_tiles(self,*args):
         mode=self.view.currentText()
         indices=list(range(4)) if mode=='Quad' else [0,1] if mode=='Dual' else [int(mode[-1])-1]
