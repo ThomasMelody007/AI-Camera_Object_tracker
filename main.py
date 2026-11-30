@@ -18,7 +18,7 @@ def main():
     with open(home/'crash.log','a',encoding='utf8') as crash:
         faulthandler.enable(file=crash)
         try:
-            logging.info('ARGUS Vision 1.0.0.1 starting')
+            logging.info('ARGUS Vision 1.0.2 starting')
             if '--model-test' in sys.argv:
                 logging.info('Model test: importing dependencies')
                 import numpy as np

@@ -2,12 +2,12 @@
 AppId=AI-Camera-Object-Tracker
 AppName=ARGUS Vision
 AppPublisher=ARGUS Intelligence
-AppVersion=1.0.0.1
+AppVersion=1.0.2
 DefaultDirName={localappdata}\Programs\AI Camera Object Tracker
 DefaultGroupName=ARGUS Vision
 PrivilegesRequired=lowest
 OutputDir=installer-output
-OutputBaseFilename=ARGUS-Vision-1.0.0.1-Branding-Preview-Setup
+OutputBaseFilename=ARGUS-Vision-Setup-v1.0.2
 SetupIconFile=app.ico
 Compression=lzma2
 SolidCompression=yes

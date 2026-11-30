@@ -27,6 +27,15 @@ A complete development history of ARGUS Vision, from the first camera-tracking p
 
 ## Version history
 
+### GitHub Releases
+
+#### v1.0.2 — Official Windows distribution — 2026-11-30
+
+- Add a manual-only release workflow that tests the frozen Windows application and packaged AI model inference before publishing.
+- Publish an installer EXE and complete, extractable portable Windows ZIP together under the v1.0.2 GitHub Release.
+- Update installer/version metadata, About version, release notes and README; maintain the existing installer ID and saved settings path.
+- Production build and publication require the GitHub workflow to succeed; runtime verification remains pending.
+
 ### About ARGUS Vision
 
 #### v1.0.1 About window visual correction — 2026-11-30

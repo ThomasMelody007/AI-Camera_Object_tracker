@@ -1,6 +1,6 @@
 @echo off
 cd /d "%~dp0"
-echo ==== AI CAMERA WINDOWS ENVIRONMENT DIAGNOSTICS ====
+echo ==== ARGUS VISION WINDOWS ENVIRONMENT DIAGNOSTICS ====
 where py
 where python
 where git

@@ -10,7 +10,7 @@ from PySide6.QtWidgets import (
     QPushButton, QFrame, QScrollArea, QGridLayout, QApplication,
 )
 
-VERSION = "1.0.1"
+VERSION = "1.0.2"
 REPOSITORY = "https://github.com/ThomasMelody007/AI-Camera_Object_tracker"
 CHANGELOG = REPOSITORY + "/blob/main/CHANGELOG.md"
 
