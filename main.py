@@ -1,4 +1,4 @@
-"""AI Camera Object Tracker entry point."""
+"""ARGUS Vision entry point."""
 import sys
 import os
 import logging
@@ -18,7 +18,7 @@ def main():
     with open(home/'crash.log','a',encoding='utf8') as crash:
         faulthandler.enable(file=crash)
         try:
-            logging.info('AI Camera Object Tracker 1.0.0.1 starting')
+            logging.info('ARGUS Vision 1.0.0.1 starting')
             if '--model-test' in sys.argv:
                 logging.info('Model test: importing dependencies')
                 import numpy as np
@@ -43,7 +43,7 @@ def main():
             try:
                 from PySide6.QtWidgets import QApplication,QMessageBox
                 app=QApplication.instance() or QApplication([])
-                QMessageBox.critical(None,'AI Camera Object Tracker','Startup failed. See '+str(home/'application.log'))
+                QMessageBox.critical(None,'ARGUS Vision','Startup failed. See '+str(home/'application.log'))
             except Exception:
                 pass
             return 1

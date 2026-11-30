@@ -226,7 +226,7 @@ class Tile(QWidget):
 
 class MultiWindow(QMainWindow):
     def __init__(self):
-        super().__init__();self.setWindowTitle('AI Camera | Multi-camera');self.resize(1300,850);self.setStyleSheet(STYLE)
+        super().__init__();self.setWindowTitle('ARGUS Vision | Multi-camera');self.resize(1300,850);self.setStyleSheet(STYLE)
         try:
             profiles=json.loads(PROFILE.read_text(encoding='utf8'))
             if not isinstance(profiles,list):profiles=[]

@@ -156,3 +156,6 @@ Windows packaging pins matching CPU Torch 2.9.1 and Torchvision 0.24.1, includes
 Run `preview_startup.bat` to preview the independent ASCII animation. Uses existing .venv or creates a small PySide6-only preview environment. R replays; Esc closes. The final eye is drawn entirely from ARGUS INTELLIGENCE characters; no image asset is needed. Status messages are simulated. The installed application is unchanged.
 
 Startup preview 0.3 replaces the rocket with an optical sphere-to-eye sequence and single-line ARGUS Vision typography. R replays, Esc closes. No production startup integration.
+
+## ARGUS Vision branding preview
+ARGUS Intelligence branding and original eye icon adapted for Windows. Existing installation directory, installer ID and settings directory retained. The approved animated startup is still a separate preview.

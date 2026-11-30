@@ -1,3 +1,8 @@
+## [1.0.1 branding preview] - 2026-11-30
+- Rename application, window titles, executable and installer to ARGUS Vision; publisher ARGUS Intelligence.
+- Add cropped grayscale original eye artwork for Windows icon and application branding.
+- Preserve installer ID, installation directory and settings. Remove obsolete executable and desktop shortcut on upgrade. Animated startup integration pending.
+
 ## [Startup preview 0.3.1] - 2026-11-30
 - Add subtle PRESENTS subtitle to the opening company title. Preserve the approved animation and timing.
 

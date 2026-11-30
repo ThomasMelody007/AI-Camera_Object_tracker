@@ -249,7 +249,7 @@ class MainWindow(QMainWindow):
         self.config = Settings.load()
         self.worker = None
         self.image = None
-        self.setWindowTitle('AI Camera | Object Detection & Movement Tracking')
+        self.setWindowTitle('ARGUS Vision | Object Detection & Movement Tracking')
         self.resize(1320,840)
         self.setMinimumSize(960,600)
         self.setStyleSheet(STYLE)
@@ -259,7 +259,7 @@ class MainWindow(QMainWindow):
         layout.setSpacing(12)
         left = QVBoxLayout()
         layout.addLayout(left,3)
-        header = QLabel('AI CAMERA  /  LIVE OBJECT TRACKING')
+        header = QLabel('ARGUS VISION  /  LIVE OBJECT TRACKING')
         header.setStyleSheet('font-size:20px;font-weight:800;color:#6ee7c0;padding:7px;')
         header_row=QHBoxLayout();header_row.addWidget(header,1)
         multi=QPushButton('Open multi-camera workspace');multi.clicked.connect(self.open_multi);header_row.addWidget(multi)
@@ -652,9 +652,13 @@ class MainWindow(QMainWindow):
 
 def launch():
     app=QApplication.instance() or QApplication([])
-    from PySide6.QtGui import QColor, QPainter, QFont
+    from PySide6.QtGui import QColor, QPainter, QFont, QIcon
+    app.setApplicationName('ARGUS Vision')
+    app.setOrganizationName('ARGUS Intelligence')
+    icon_path=Path(__file__).resolve().parent/'assets'/'argus_logo.png'
+    if icon_path.exists(): app.setWindowIcon(QIcon(str(icon_path)))
     pix=QPixmap(560,260);pix.fill(QColor('#0c111b'))
-    painter=QPainter(pix);painter.setPen(QColor('#6ee7c0'));painter.setFont(QFont('Segoe UI',22));painter.drawText(pix.rect().adjusted(28,20,-28,-80),Qt.AlignmentFlag.AlignCenter,'AI CAMERA');painter.setPen(QColor('#e5ebf5'));painter.setFont(QFont('Segoe UI',12));painter.drawText(pix.rect().adjusted(20,120,-20,-20),Qt.AlignmentFlag.AlignCenter,'Object Tracker  |  v1.0.0.1');painter.end()
+    painter=QPainter(pix);painter.setPen(QColor('#6ee7c0'));painter.setFont(QFont('Segoe UI',22));painter.drawText(pix.rect().adjusted(28,20,-28,-80),Qt.AlignmentFlag.AlignCenter,'ARGUS Vision');painter.setPen(QColor('#e5ebf5'));painter.setFont(QFont('Segoe UI',12));painter.drawText(pix.rect().adjusted(20,120,-20,-20),Qt.AlignmentFlag.AlignCenter,'ARGUS Intelligence  |  v1.0.0.1');painter.end()
     splash=QSplashScreen(pix);splash.show();splash.showMessage('Initialising workspace...',Qt.AlignmentFlag.AlignBottom|Qt.AlignmentFlag.AlignHCenter,QColor('#e5ebf5'));app.processEvents()
     window=MainWindow();window.show();splash.finish(window)
     if '--smoke-test' in __import__('sys').argv:QTimer.singleShot(1500,app.quit)

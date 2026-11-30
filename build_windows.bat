@@ -14,6 +14,6 @@ if errorlevel 1 exit /b 1
 if errorlevel 1 exit /b 1
 "%PY%" packaging_icon.py
 if errorlevel 1 exit /b 1
-"%PY%" -m PyInstaller --noconfirm --clean --onedir --windowed --name "AI Camera Object Tracker" --icon app.ico --add-data "models;models" --collect-all ultralytics --collect-all lap --hidden-import multicam --hidden-import torch --collect-all torchvision --collect-binaries torch --additional-hooks-dir packaging_hooks main.py
+"%PY%" -m PyInstaller --noconfirm --clean --onedir --windowed --name "ARGUS Vision" --icon app.ico --add-data "models;models" --add-data "assets/argus_logo.png;assets" --collect-all ultralytics --collect-all lap --hidden-import multicam --hidden-import torch --collect-all torchvision --collect-binaries torch --additional-hooks-dir packaging_hooks main.py
 if errorlevel 1 exit /b 1
-echo Build complete: dist\AI Camera Object Tracker
+echo Build complete: dist\ARGUS Vision
