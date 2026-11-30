@@ -29,6 +29,11 @@ A complete development history of ARGUS Vision, from the first camera-tracking p
 
 ### About ARGUS Vision
 
+#### v1.0.1 About window visual correction — 2026-11-30
+
+- Remove inherited opaque label backgrounds that caused striped rectangles across the About window; retain the intended version badge and founder icon panel.
+- Increase DEVELOPED BY and FOUNDER & DEVELOPER headings to 14px while leaving the remaining information layout unchanged.
+
 #### v1.0.1 About window refinement — 2026-11-30
 
 - Refined company credit with the subtitle Computer Vision & Intelligent Systems.

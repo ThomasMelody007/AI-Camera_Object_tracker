@@ -26,7 +26,10 @@ class AboutDialog(QDialog):
             QDialog#aboutDialog, QScrollArea, QWidget#aboutContents {
                 background: #090c12; color: #e5ebf5;
             }
-            QLabel { color: #e5ebf5; }
+            /* Override the parent application's QWidget background on every label. */
+            QLabel { color: #e5ebf5; background: transparent; border: none; }
+            QLabel#creditHeading { background: transparent; color: #c5ccd6;
+                font-size: 14px; font-weight: 700; }
             QLabel#eyebrow { color: #9ca3af; font-size: 10px; font-weight: 700; }
             QLabel#product { color: #f0f1f3; font-size: 29px; font-weight: 700; }
             QLabel#muted { color: #a1aab4; }
@@ -89,14 +92,14 @@ class AboutDialog(QDialog):
         content.addLayout(brand)
 
         self.rule(content)
-        content.addWidget(self.label("DEVELOPED BY", "eyebrow"))
+        content.addWidget(self.label("DEVELOPED BY", "creditHeading"))
         company = self.label("ARGUS Intelligence")
         company.setStyleSheet("font-size: 19px; font-weight: 700;")
         content.addWidget(company)
         content.addWidget(self.label("Computer Vision & Intelligent Systems", "creditSubtitle"))
 
         self.rule(content)
-        content.addWidget(self.label("FOUNDER & DEVELOPER", "eyebrow"))
+        content.addWidget(self.label("FOUNDER & DEVELOPER", "creditHeading"))
         founder_row = QHBoxLayout()
         founder_row.setSpacing(15)
         person_icon = self.label("", "founderIcon")
