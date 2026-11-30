@@ -1,3 +1,6 @@
+## [Startup preview 0.3.1] - 2026-11-30
+- Add subtle PRESENTS subtitle to the opening company title. Preserve the approved animation and timing.
+
 ## [Startup preview 0.3] - 2026-11-30
 - Redesign startup concept: rotating ASCII optical sphere morphs into a segmented eye; remove rocket and stacked wordmark.
 - Use understated single-line Segoe UI branding and minimal progress indicator. Stop repaint timer after completion; restart on replay. Visual quality and FPS pending Windows testing.

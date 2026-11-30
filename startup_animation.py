@@ -65,6 +65,9 @@ class Preview(QWidget):
             font.setWeight(QFont.Weight.DemiBold)
             p.setFont(font)
             p.drawText(QRectF(0,250,1000,70),center,'ARGUS Intelligence')
+            p.setFont(QFont('Segoe UI', 10))
+            p.setPen(QColor('#85898e'))
+            p.drawText(QRectF(0,320,1000,24),center,'P R E S E N T S')
             p.setOpacity(1)
         if t>=1.65:
             p.setFont(QFont('Consolas',8))
