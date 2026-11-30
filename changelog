@@ -1,3 +1,8 @@
+## [1.0.1 startup integration preview] - 2026-11-30
+- Integrate approved Optical Awakening 0.3.1 animation into normal startup, before heavy vision imports.
+- Report real resource inspection, packaged model presence, dependency imports and workspace readiness; retain separate packaged inference test.
+- Run dependency checks in a QThread and create GUI on the main thread. Keep standalone preview and production camera functionality.
+
 ## [1.0.1 branding preview] - 2026-11-30
 - Rename application, window titles, executable and installer to ARGUS Vision; publisher ARGUS Intelligence.
 - Add cropped grayscale original eye artwork for Windows icon and application branding.

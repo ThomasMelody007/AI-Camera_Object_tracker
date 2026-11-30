@@ -159,3 +159,6 @@ Startup preview 0.3 replaces the rocket with an optical sphere-to-eye sequence a
 
 ## ARGUS Vision branding preview
 ARGUS Intelligence branding and original eye icon adapted for Windows. Existing installation directory, installer ID and settings directory retained. The approved animated startup is still a separate preview.
+
+### Integrated startup
+ARGUS Vision now opens the approved Optical Awakening animation before importing the tracking workspace. Progress reports actual resource inspection, packaged model file presence, dependency imports and workspace creation. Model inference remains tested separately by --model-test. The standalone preview remains unchanged in appearance. Startup waits for both the ten-second sequence and workspace readiness.

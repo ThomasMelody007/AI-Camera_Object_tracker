@@ -651,15 +651,5 @@ class MainWindow(QMainWindow):
 
 
 def launch():
-    app=QApplication.instance() or QApplication([])
-    from PySide6.QtGui import QColor, QPainter, QFont, QIcon
-    app.setApplicationName('ARGUS Vision')
-    app.setOrganizationName('ARGUS Intelligence')
-    icon_path=Path(__file__).resolve().parent/'assets'/'argus_logo.png'
-    if icon_path.exists(): app.setWindowIcon(QIcon(str(icon_path)))
-    pix=QPixmap(560,260);pix.fill(QColor('#0c111b'))
-    painter=QPainter(pix);painter.setPen(QColor('#6ee7c0'));painter.setFont(QFont('Segoe UI',22));painter.drawText(pix.rect().adjusted(28,20,-28,-80),Qt.AlignmentFlag.AlignCenter,'ARGUS Vision');painter.setPen(QColor('#e5ebf5'));painter.setFont(QFont('Segoe UI',12));painter.drawText(pix.rect().adjusted(20,120,-20,-20),Qt.AlignmentFlag.AlignCenter,'ARGUS Intelligence  |  v1.0.0.1');painter.end()
-    splash=QSplashScreen(pix);splash.show();splash.showMessage('Initialising workspace...',Qt.AlignmentFlag.AlignBottom|Qt.AlignmentFlag.AlignHCenter,QColor('#e5ebf5'));app.processEvents()
-    window=MainWindow();window.show();splash.finish(window)
-    if '--smoke-test' in __import__('sys').argv:QTimer.singleShot(1500,app.quit)
-    return app.exec()
+    from startup_runtime import launch_application
+    return launch_application()

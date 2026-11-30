@@ -15,8 +15,12 @@ def ease(x):
     return x*x*(3-2*x)
 
 class Preview(QWidget):
-    def __init__(self):
+    def __init__(self, integrated=False):
         super().__init__()
+        self.integrated=integrated
+        self.status='INITIALISING APPLICATION'
+        self.progress=0
+        self.ready=False
         self.setWindowTitle("ARGUS | Optical Awakening")
         self.resize(1000,680)
         self.setMinimumSize(640,440)
@@ -42,6 +46,8 @@ class Preview(QWidget):
         self.timer.start(16)
 
     def keyPressEvent(self,event):
+        if self.integrated:
+            return
         if event.key()==Qt.Key.Key_Escape:
             self.close()
         elif event.key()==Qt.Key.Key_R:
@@ -114,13 +120,17 @@ class Preview(QWidget):
         p.setFont(QFont('Consolas',10))
         p.setPen(QColor('#777d83'))
         status=('INITIALISING' if t<2 else 'SIGNAL ACQUISITION' if t<4.8 else 'OPTICAL RECONSTRUCTION' if t<7.4 else 'VISION ONLINE')
-        p.drawText(70,595,status+'  /  PREVIEW')
-        p.drawText(875,595,f'{int(t/DURATION*100):3d}%')
+        if self.integrated:
+            status=self.status
+        progress=self.progress if self.integrated else int(t/DURATION*100)
+        p.drawText(70,595,status if self.integrated else status+'  /  PREVIEW')
+        p.drawText(875,595,f'{progress:3d}%')
         p.fillRect(70,610,860,1,QColor('#26292d'))
-        p.fillRect(70,610,int(860*t/DURATION),1,QColor('#c6c9cc'))
-        p.drawText(70,650,'R  REPLAY     ESC  CLOSE')
+        p.fillRect(70,610,int(860*progress/100),1,QColor('#c6c9cc'))
+        if not self.integrated:
+            p.drawText(70,650,'R  REPLAY     ESC  CLOSE')
         p.end()
-        if t>=DURATION:
+        if t>=DURATION and not self.integrated:
             self.timer.stop()
 
 if __name__=='__main__':

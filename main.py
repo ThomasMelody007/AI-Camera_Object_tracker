@@ -34,8 +34,8 @@ def main():
                 FaceAnalysis().detect(frame,.75)
                 logging.info('Packaged model inference checks passed')
                 return 0
-            from interface import launch
-            return launch()
+            from startup_runtime import launch_application
+            return launch_application()
         except Exception:
             logging.exception('Startup failed')
             if '--model-test' in sys.argv or '--smoke-test' in sys.argv:
