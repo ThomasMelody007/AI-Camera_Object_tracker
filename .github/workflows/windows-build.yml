@@ -45,7 +45,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@v4
         with:
-          name: ARGUS-Vision-Branding-Preview-Windows
+          name: ARGUS Vision
           path: installer-output/*.exe
           if-no-files-found: error
       - name: Upload diagnostic logs
