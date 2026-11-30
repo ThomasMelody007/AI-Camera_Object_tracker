@@ -4,7 +4,7 @@ import sys
 from pathlib import Path
 
 from PySide6.QtCore import Qt, QUrl
-from PySide6.QtGui import QDesktopServices, QFont, QPixmap
+from PySide6.QtGui import QDesktopServices, QFont, QPixmap, QPainter, QPen, QColor
 from PySide6.QtWidgets import (
     QDialog, QWidget, QVBoxLayout, QHBoxLayout, QLabel,
     QPushButton, QFrame, QScrollArea, QGridLayout, QApplication,
@@ -34,6 +34,9 @@ class AboutDialog(QDialog):
                 padding: 5px 14px; color: #d0d5db; }
             QLabel#heading { color: #d7dce2; font-size: 12px; font-weight: 700; }
             QLabel#field { color: #8994a3; }
+            QLabel#creditSubtitle { color: #a1aab4; font-size: 13px; }
+            QLabel#founderName { color: #f0f1f3; font-size: 16px; font-weight: 700; }
+            QLabel#founderIcon { background: #202b38; border-radius: 14px; }
             QFrame#rule { background: #29313b; max-height: 1px; }
             QPushButton { background: #233247; border: 1px solid #34445b;
                 border-radius: 7px; padding: 8px 14px; color: #e5ebf5; }
@@ -88,12 +91,35 @@ class AboutDialog(QDialog):
         self.rule(content)
         content.addWidget(self.label("DEVELOPED BY", "eyebrow"))
         company = self.label("ARGUS Intelligence")
-        company.setStyleSheet("font-size: 17px; font-weight: 650;")
+        company.setStyleSheet("font-size: 19px; font-weight: 700;")
         content.addWidget(company)
+        content.addWidget(self.label("Computer Vision & Intelligent Systems", "creditSubtitle"))
+
+        self.rule(content)
         content.addWidget(self.label("FOUNDER & DEVELOPER", "eyebrow"))
-        founder = self.label("Thomas Melody")
-        founder.setStyleSheet("font-size: 15px; font-weight: 650;")
-        content.addWidget(founder)
+        founder_row = QHBoxLayout()
+        founder_row.setSpacing(15)
+        person_icon = self.label("", "founderIcon")
+        person_icon.setFixedSize(60, 60)
+        art = QPixmap(60, 60)
+        art.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(art)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(QPen(QColor("#cbd5e1"), 2, Qt.PenStyle.SolidLine,
+                            Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+        painter.drawEllipse(25, 17, 10, 10)
+        painter.drawArc(21, 30, 18, 16, 0, 180 * 16)
+        painter.end()
+        person_icon.setPixmap(art)
+        person_icon.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        founder_row.addWidget(person_icon)
+        founder_text = QVBoxLayout()
+        founder_text.setSpacing(5)
+        founder_text.addWidget(self.label("Thomas Melody", "founderName"))
+        founder_text.addWidget(self.label("Founder & Lead Developer", "creditSubtitle"))
+        founder_row.addLayout(founder_text)
+        founder_row.addStretch()
+        content.addLayout(founder_row)
 
         self.rule(content)
         content.addWidget(self.label("APPLICATION", "heading"))

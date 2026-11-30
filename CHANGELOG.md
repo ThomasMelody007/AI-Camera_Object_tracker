@@ -29,6 +29,12 @@ A complete development history of ARGUS Vision, from the first camera-tracking p
 
 ### About ARGUS Vision
 
+#### v1.0.1 About window refinement — 2026-11-30
+
+- Refined company credit with the subtitle Computer Vision & Intelligent Systems.
+- Added an original vector-drawn person icon in a dark rounded square beside Thomas Melody and Founder & Lead Developer.
+- Retained the version, technical details, GitHub repository and changelog links beneath the credits.
+
 #### v1.0.1 About window — 2026-11-30
 
 - Added a matching About button to the main camera and multi-camera windows without changing tracking controls.
