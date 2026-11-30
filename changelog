@@ -1,3 +1,8 @@
+## [1.0.1 layout fix] - 2026-11-30
+- Prevent live pixmap size hints from expanding the camera widget into statistics and tracking table space.
+- Add resizable vertical splitter between feed and tracking panel, compact metric cards, minimum 165px object table with 25px rows, and scrollable main workspace for smaller displays.
+- Keep spatial picking aligned with the displayed image content rectangle.
+
 ## [1.0.1 startup integration preview] - 2026-11-30
 - Integrate approved Optical Awakening 0.3.1 animation into normal startup, before heavy vision imports.
 - Report real resource inspection, packaged model presence, dependency imports and workspace readiness; retain separate packaged inference test.

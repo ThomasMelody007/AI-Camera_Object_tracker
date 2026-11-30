@@ -10,7 +10,7 @@ from PySide6.QtCore import QThread, Signal, Qt, QTimer
 from PySide6.QtGui import QImage, QPixmap
 from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QLabel, QPushButton,
     QHBoxLayout, QVBoxLayout, QGridLayout, QComboBox, QSpinBox, QDoubleSpinBox,
-    QCheckBox, QLineEdit, QFileDialog, QMessageBox, QGroupBox, QScrollArea, QTableWidget, QTableWidgetItem, QHeaderView, QProgressBar, QSplashScreen)
+    QCheckBox, QLineEdit, QFileDialog, QMessageBox, QGroupBox, QScrollArea, QTableWidget, QTableWidgetItem, QHeaderView, QProgressBar, QSplashScreen, QSizePolicy, QSplitter)
 from camera import open_camera, scan_cameras
 from detector import Detector
 from movement import Movement
@@ -257,8 +257,13 @@ class MainWindow(QMainWindow):
         self.setCentralWidget(root)
         layout = QHBoxLayout(root)
         layout.setSpacing(12)
-        left = QVBoxLayout()
-        layout.addLayout(left,3)
+        left_panel=QWidget()
+        left=QVBoxLayout(left_panel)
+        left.setContentsMargins(0,0,0,0)
+        left_scroll=QScrollArea()
+        left_scroll.setWidgetResizable(True)
+        left_scroll.setWidget(left_panel)
+        layout.addWidget(left_scroll,3)
         header = QLabel('ARGUS VISION  /  LIVE OBJECT TRACKING')
         header.setStyleSheet('font-size:20px;font-weight:800;color:#6ee7c0;padding:7px;')
         header_row=QHBoxLayout();header_row.addWidget(header,1)
@@ -272,22 +277,41 @@ class MainWindow(QMainWindow):
         self.video.mousePressEvent=self.pick_point
         self.pick_points=[];self.pick_mode=None
         self.video.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.video.setMinimumSize(500,330)
+        self.video.setSizePolicy(QSizePolicy.Policy.Ignored,QSizePolicy.Policy.Ignored)
+        self.video.setMinimumSize(320,220)
         self.video.setStyleSheet('background:#050910;border:1px solid #273244;border-radius:11px;color:#718198;font-size:16px;')
-        left.addWidget(self.video,1)
+        self.feed_splitter=QSplitter(Qt.Orientation.Vertical)
+        self.feed_splitter.setChildrenCollapsible(False)
+        self.feed_splitter.addWidget(self.video)
+        left.addWidget(self.feed_splitter,1)
+        tracking_panel=QWidget()
+        tracking_layout=QVBoxLayout(tracking_panel)
+        tracking_layout.setContentsMargins(0,0,0,0)
+        tracking_layout.setSpacing(5)
         metrics = QGridLayout()
+        metrics.setSpacing(5)
         self.metric_labels = {}
         for index,(key,title) in enumerate([('fps','FPS'),('objects','LIVE OBJECTS'),('people','PEOPLE'),('vehicles','VEHICLES'),('unique','UNIQUE TRACKS'),('events','LOG EVENTS')]):
             lbl = QLabel(f'{title}\n—');lbl.setObjectName('metric');lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            lbl.setStyleSheet('padding:4px;')
+            lbl.setSizePolicy(QSizePolicy.Policy.Expanding,QSizePolicy.Policy.Fixed)
             metrics.addWidget(lbl,index//3,index%3);self.metric_labels[key]=(lbl,title)
-        left.addLayout(metrics)
+        tracking_layout.addLayout(metrics)
         self.table = QTableWidget(0,5)
         self.table.setHorizontalHeaderLabels(['ID','Object','Confidence','Direction','Visible'])
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
-        self.table.setMaximumHeight(155)
+        self.table.verticalHeader().setDefaultSectionSize(25)
+        self.table.verticalHeader().setMinimumSectionSize(25)
+        self.table.setMinimumHeight(165)
+        self.table.setSizePolicy(QSizePolicy.Policy.Expanding,QSizePolicy.Policy.Expanding)
         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.table.cellClicked.connect(self.focus_row)
-        left.addWidget(self.table)
+        tracking_layout.addWidget(self.table,1)
+        self.feed_splitter.addWidget(tracking_panel)
+        self.feed_splitter.setStretchFactor(0,3)
+        self.feed_splitter.setStretchFactor(1,2)
+        self.feed_splitter.setSizes([330,270])
+        self.feed_splitter.splitterMoved.connect(lambda *_:self.rescale())
         self.session = QLabel('Session: 00:00')
         left.addWidget(self.session)
         self.progress = QProgressBar();self.progress.setRange(0,1000);self.progress.hide();left.addWidget(self.progress)
@@ -432,8 +456,9 @@ class MainWindow(QMainWindow):
         if not self.pick_mode or not self.worker or not self.worker.isRunning() or self.image is None:return
         pix=self.video.pixmap()
         if pix is None or pix.isNull():return
-        x=(event.position().x()-(self.video.width()-pix.width())/2)/pix.width()
-        y=(event.position().y()-(self.video.height()-pix.height())/2)/pix.height()
+        rect=self.video.contentsRect()
+        x=(event.position().x()-rect.x()-(rect.width()-pix.width())/2)/pix.width()
+        y=(event.position().y()-rect.y()-(rect.height()-pix.height())/2)/pix.height()
         if not (0<=x<=1 and 0<=y<=1):return
         self.pick_points.append((x,y))
         needed=2 if self.pick_mode=='Crossing line' else 4
@@ -598,7 +623,7 @@ class MainWindow(QMainWindow):
 
     def rescale(self):
         if self.image is not None:
-            self.video.setPixmap(QPixmap.fromImage(self.image).scaled(self.video.size(),Qt.AspectRatioMode.KeepAspectRatio,Qt.TransformationMode.SmoothTransformation))
+            self.video.setPixmap(QPixmap.fromImage(self.image).scaled(self.video.contentsRect().size(),Qt.AspectRatioMode.KeepAspectRatio,Qt.TransformationMode.SmoothTransformation))
 
     def resizeEvent(self,event):
         super().resizeEvent(event);self.rescale()
